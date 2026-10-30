@@ -304,8 +304,8 @@ private fun Welcome(version: String, act: (Action) -> ViewModel) {
             Icons.shield,
             tr("Addresses only", "只给地址"),
             tr(
-                "The web app gets addresses, never public keys. Until an account sends, its key stays unknown.",
-                "网页助手只得到地址，从不得到公钥。账户转出之前，它的公钥无人知晓。",
+                "The web app gets addresses only. An account's public key leaves this phone only in a transaction that account signs.",
+                "网页助手只拿到地址。账户的公钥只会随它签好的交易离开这台手机。",
             ),
         )
         Feature(

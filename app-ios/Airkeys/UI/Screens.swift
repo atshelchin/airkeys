@@ -194,8 +194,8 @@ private struct Welcome: View {
                 "每次使用时输入助记词。它只在内存中，直到你关闭钱包或 App。"
             ))
             Feature(symbol: "checkmark.shield", title: tr("Addresses only", "只给地址"), text: tr(
-                "The web app gets addresses, never public keys. Until an account sends, its key stays unknown.",
-                "网页助手只得到地址，从不得到公钥。账户转出之前，它的公钥无人知晓。"
+                "The web app gets addresses only. An account's public key leaves this phone only in a transaction that account signs.",
+                "网页助手只拿到地址。账户的公钥只会随它签好的交易离开这台手机。"
             ))
             Feature(symbol: "eye", title: tr("Clear signing", "明文签名"), text: tr(
                 "Airkeys signs transfers only, after showing every recipient, amount and fee.",

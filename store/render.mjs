@@ -13,13 +13,13 @@ const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/M
 const captions = {
 	en: [
 		['01-welcome', 'A cold wallet for a phone that stays offline', 'Bring your recovery phrase each time. Nothing is stored.'],
-		['02-home', 'Bitcoin and Ethereum, 100 accounts each', 'The web companion gets addresses, never public keys.'],
+		['02-home', 'Bitcoin and Ethereum accounts', 'The web companion gets addresses; a public key leaves only in a signed transaction.'],
 		['03-review', 'Every recipient, amount and fee before you sign', 'Hold to sign. Airkeys signs transfers only.'],
 		['04-code', 'Animated codes, no cable and no network', 'The web companion reads them with its camera.']
 	],
 	zh: [
 		['01-welcome', '装在离线手机上的冷钱包', '每次输入助记词，什么都不存储。'],
-		['02-home', 'Bitcoin 和 Ethereum，各 100 个账户', '网页助手只得到地址，从不得到公钥。'],
+		['02-home', 'Bitcoin 和 Ethereum 账户', '网页助手只拿到地址；公钥只随签好的交易离开手机。'],
 		['03-review', '签名前逐项核对', '每个收款方、金额和手续费都显示出来，按住才签名。'],
 		['04-code', '用动态码传递，不连线、不联网', '网页助手用摄像头读取。']
 	]

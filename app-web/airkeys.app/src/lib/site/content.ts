@@ -27,13 +27,11 @@ export interface Content {
 		title: string;
 		lead: string;
 		head: [string, string];
-		rows: [string, string][];
 		/** The last row is Airkeys. */
-		note: string;
+		rows: [string, string][];
 	};
 	how: {
 		title: string;
-		lead: string;
 		flow: {
 			phone: string;
 			phoneNote: string;
@@ -45,9 +43,19 @@ export interface Content {
 		steps: { title: string; text: string }[];
 	};
 	bunker: { title: string; lead: string; points: { title: string; text: string }[]; alt: string };
-	features: { title: string; lead: string; items: { title: string; text: string }[] };
-	model: { title: string; head: [string, string]; rows: [string, string][]; points: string[] };
-	networks: { title: string; lead: string; bitcoin: string; evm: string; more: string };
+	/** `note`: what Airkeys cannot do for you, under the protections. */
+	/** `note`: what Airkeys cannot do for you, under the protections. */
+	/** tests: the link to what each protection's tests check */
+	features: {
+		title: string;
+		items: { title: string; text: string }[];
+		tests: string;
+		note: string;
+	};
+	/** Who can do what: each row a party, what it can do and what it cannot ('' for nothing). */
+	threats: { title: string; head: [string, string, string]; rows: [string, string, string][] };
+	/** `evm` before the main chains' names, `more` after them ("{n}": how many others). */
+	networks: { title: string; bitcoin: string; evm: string; more: string };
 	web: {
 		title: string;
 		lead: string;
@@ -63,7 +71,6 @@ export interface Content {
 	platforms: { title: string; lead: string; android: string; ios: string; caption: string };
 	open: {
 		title: string;
-		lead: string;
 		/** `link.path` is a file in the repository, with an optional #anchor. */
 		items: { title: string; text: string; link?: { label: string; path: string } }[];
 		protocol: string;
@@ -104,7 +111,7 @@ export const en: Content = {
 	meta: {
 		title: 'Airkeys: a cold wallet that shares addresses only',
 		description:
-			'Airkeys turns a spare offline phone into a cold wallet for Bitcoin, Ethereum and EVM chains. It shares addresses, never public keys, and signs only transfers you have read. Open source.'
+			'Airkeys turns a spare offline phone into a cold wallet for Bitcoin, Ethereum and EVM chains. Your computer gets addresses; an account’s public key reaches it only when that account spends. Open source.'
 	},
 	nav: {
 		how: 'How it works',
@@ -116,8 +123,8 @@ export const en: Content = {
 	},
 	hero: {
 		eyebrow: 'Open source · Offline phone · Bitcoin & EVM',
-		title: 'A cold wallet that never shows a public key.',
-		lead: 'Airkeys runs on a spare phone kept offline. It gives out your addresses and nothing else, so the keys behind them stay unknown until you spend. A quantum computer needs a public key to work on.',
+		title: 'Your public keys stay hidden until you spend.',
+		lead: 'A spare offline phone holds your recovery phrase in memory only, derives the private keys from it and signs. Your computer gets addresses; an account’s public key reaches it only in a transaction that account signed.',
 		primary: 'Get the phone app',
 		secondary: 'How it works',
 		note: 'Coming to Google Play and the App Store.'
@@ -126,177 +133,171 @@ export const en: Content = {
 		{ src: 'home.png', alt: 'An account’s Bitcoin and Ethereum addresses on the phone' },
 		{ src: 'code.png', alt: 'The phone showing its accounts as an animated code' }
 	],
-	facts: [
-		'Addresses only',
-		'Works only offline',
-		'Nothing stored',
-		'Hardened paths',
-		'Readable JSON',
-		'MIT licence'
-	],
+	facts: ['Addresses only', 'Offline-only signer', 'Nothing stored', 'MIT licensed'],
 	why: {
-		title: 'Most cold wallets give the computer your public keys',
-		lead: 'A quantum computer that breaks elliptic curves can turn a public key into its private key. An address is a hash of the public key, so an account that has never spent keeps its key hidden. Most ways of connecting a cold wallet send the keys anyway.',
-		head: ['How it connects', 'What the computer receives'],
+		title: 'Most cold wallets hand the computer your public keys',
+		lead: 'A large enough quantum computer could work out a private key from its public key. Every wallet reveals an account’s key when that account spends; in their usual setups, most cold wallets also hand over the keys of accounts that never have.',
+		head: ['Usual setup', 'What the computer receives'],
 		rows: [
-			['Ledger, through Ledger Live', 'The public key with every address'],
-			['Trezor, connected to MetaMask', 'An extended public key, which gives every account’s key'],
-			['QR air-gapped wallets', 'Extended public keys, synced once'],
+			['Ledger Live, Trezor Suite', 'An extended public key for each Bitcoin account'],
+			['A hardware wallet in MetaMask', 'An extended public key: every account’s key'],
+			['QR air-gapped wallets', 'Extended public keys, exported once'],
 			['Airkeys', 'Addresses only']
-		],
-		note: 'Each Airkeys account is on its own hardened path, so a key revealed by spending says nothing about the others.'
+		]
 	},
 	how: {
 		title: 'How it works',
-		lead: 'The offline phone holds your keys and signs. The web companion on your computer knows only your addresses. They exchange animated codes: one screen shows a code, the other device’s camera reads it.',
 		flow: {
 			phone: 'Offline phone',
-			phoneNote: 'keys, in memory only',
+			phoneNote: 'signs, stores nothing',
 			code: 'Animated code',
-			codeNote: 'readable JSON, both ways',
+			codeNote: 'one screen shows, the other reads',
 			web: 'Web companion',
-			webNote: 'addresses, balances, broadcast'
+			webNote: 'balances, broadcast'
 		},
 		steps: [
 			{
 				title: 'Take a phone offline',
-				text: 'Install Airkeys on a spare phone, turn on airplane mode and switch off Wi-Fi and Bluetooth. Airkeys checks what each radio is doing, not only its switch, and waits until all are off.'
+				text: 'Airplane mode on, Wi-Fi and Bluetooth off. Airkeys waits until it sees the phone offline.'
 			},
 			{
 				title: 'Enter your phrase',
-				text: 'Type your BIP-39 recovery phrase or scan your SeedQR. It stays in memory until you close the wallet and is never written to the phone.'
+				text: 'Type it, with an optional passphrase, or scan a SeedQR (standard or compact). It stays in memory and is never saved.'
 			},
 			{
 				title: 'Connect',
-				text: 'The phone shows your addresses as a code, up to 100 accounts at once. The web companion reads it with the camera and shows each account’s balances on every chain.'
+				text: 'The phone shows your addresses as a code; the web companion reads it.'
 			},
 			{
 				title: 'Send',
-				text: 'The web companion shows a transfer as a code. The phone reads it, lists every recipient, amount, chain and fee, and signs while you hold the button. The web companion broadcasts the result.'
+				text: 'The web companion prepares a transfer; the phone shows every recipient, amount and fee, and signs when you hold the button.'
 			}
 		]
 	},
 	bunker: {
 		title: 'Bunker mode',
-		lead: 'Spending from an account reveals its key. By default, the same signing moves what is left to a new account whose key has never been seen.',
+		lead: 'Spending reveals an account’s key. Bunker mode, on by default, moves what is left to a fresh account in the same signing.',
 		points: [
 			{
 				title: 'Bunker and Exposed',
-				text: 'The web companion splits your total into funds behind keys never revealed and funds behind keys that have signed. Exposed funds have a Move button.'
+				text: 'The web companion splits your total into funds behind keys never revealed and funds to move.'
 			},
 			{
-				title: 'Separate paths',
-				text: 'Every account derives under Airkeys’ own first step, 65738275′ (“AIRK”), with every step hardened. No extended key that a standard wallet exports leads to them.'
-			},
-			{
-				title: 'Optional',
-				text: 'A send can leave the rest where it is, and bunker mode can be turned off to use Airkeys as a plain cold wallet: Bitcoin change then comes back to the same account, and you receive at one address.'
+				title: 'Or a plain cold wallet',
+				text: 'Turn bunker mode off: a send moves only what you enter, and change stays on the account.'
 			}
 		],
 		alt: 'The web companion’s total, split into Bunker and Exposed'
 	},
 	features: {
 		title: 'Protections',
-		lead: 'Keys stay on one offline phone, and you see exactly what you sign.',
 		items: [
 			{
 				title: 'Enforced air gap',
-				text: 'Wi-Fi, Bluetooth, mobile data and network connections are checked by what the phone observes. If a radio comes back on, everything pauses.'
+				text: 'While the phone sees a network, Wi-Fi, mobile data or Bluetooth on, it shows, scans and signs nothing. iPhone cannot see Wi-Fi that is on but not joined.'
 			},
 			{
 				title: 'Nothing stored',
-				text: 'No account, file or backup. The Android app has no internet permission. Closing the wallet removes the phrase from memory.'
+				text: 'The phrase lives in memory until you close the wallet: no account, file or backup. The Android app has no internet permission.'
 			},
 			{
 				title: 'Clear signing',
-				text: 'The phone builds every transaction from readable fields, signs only transfers, and shows each recipient, amount and fee first.'
+				text: 'The phone builds every transaction from the request’s fields and shows each recipient, amount and fee before you hold to sign.'
+			},
+			{
+				title: 'Transfers only',
+				text: 'Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls.'
 			},
 			{
 				title: 'Readable codes',
-				text: 'Every message is plain JSON. Any Lumen Code reader can show you that a code carries no key.'
+				text: 'Both apps show the JSON each code carries, so you can check that no key crosses the gap.'
 			},
 			{
 				title: 'Private screens',
-				text: 'Android blocks screenshots and recordings of the phrase; iPhone hides it from recordings and the app switcher. Keyboards are told not to learn it, and iPhone refuses third-party keyboards.'
-			},
-			{
-				title: 'One core',
-				text: 'Android and iPhone run the same Rust core, tested against Bitcoin Core and a fork of Ethereum mainnet.'
+				text: 'The phrase screens are hidden from recordings and the app switcher; Android also blocks screenshots. Android asks keyboards not to learn what you type; iPhone refuses third-party keyboards and turns off suggestions.'
 			}
-		]
+		],
+		tests: 'What the tests of each protection check',
+		note: 'No third-party audit yet. Start with small amounts, on a phone you have reset.'
 	},
-	model: {
-		title: 'What protects you',
-		head: ['If someone has', 'What protects your funds'],
+	threats: {
+		title: 'Who can do what',
+		head: ['If someone has', 'They can', 'They cannot'],
 		rows: [
 			[
-				'your computer and the web companion',
-				'They know only addresses, and the phone shows each transfer before signing'
+				'Your computer, or the web companion',
+				'See your addresses and balances. Ask the phone for a transfer.',
+				'Sign. Keep a recipient, amount or fee off the phone’s review. Learn the public key of an account that never spent.'
 			],
-			['a quantum computer', 'Accounts that have never spent: their keys are unknown'],
-			['your phone, with Airkeys closed', 'Nothing is stored on it'],
 			[
-				'your recovery phrase',
-				'Nothing. Airkeys neither creates nor stores it, so protecting it is up to you'
+				'Your phone, with the wallet closed',
+				'',
+				'Find your phrase or a key in Airkeys’ data: it stores none.'
+			],
+			[
+				'Your phone, with the wallet open',
+				'Sign any transfer, as you can: there is no PIN, and the wallet stays open in the background until you close it.',
+				''
+			],
+			[
+				'A quantum computer that breaks secp256k1',
+				'Work out the private key of an account that has spent: its public key is on chain, and in the mempool while the spend waits.',
+				'Work out the private key of an account that never spent: only a hash of its public key is known.'
+			],
+			['Control of your phone’s system, or malware on it', 'Read the phrase as you type it.', ''],
+			[
+				'Your recovery phrase',
+				'Everything, in any wallet. Airkeys neither creates nor keeps it: keeping it safe is up to you.',
+				''
 			]
-		],
-		points: [
-			'Airkeys has not had a third-party audit. Start with small amounts.',
-			'Use a clean phone: Airkeys cannot protect the phrase from malware already on it.'
 		]
 	},
 	networks: {
 		title: 'Networks',
-		lead: 'One recovery phrase gives Bitcoin and EVM accounts.',
-		bitcoin: 'BTC to any address type, from native SegWit accounts.',
-		evm: 'ETH and ERC-20 tokens, with the same address on',
-		more: 'and any EVM chain you add.'
+		bitcoin:
+			'P2WPKH accounts at m/65738275′/84′/0′/0′/0′/i′, every step hardened: the key stays hashed until it spends (a Taproot output shows it). Pays any address type; spends are replaceable (RBF).',
+		evm: 'Accounts at m/65738275′/44′/60′/0′/0′/i′, every step hardened. EIP-1559 or legacy transfers of coins and about 300 listed tokens on',
+		more: 'and {n} more, or any EVM chain you add.'
 	},
 	web: {
 		title: 'The web companion',
-		lead: 'It works with the phone app and is not a wallet: it never sees, asks for or creates a recovery phrase, and it cannot sign. It shows the balances of the addresses your phone shared, prepares transfers for the phone and broadcasts what the phone signed. It is a static site that connects only to the endpoints you choose. Use it at airkeys.app, host it yourself, or load it as a browser extension.',
+		lead: 'A static site that reads balances, prepares transfers and broadcasts what the phone signed. It never sees your phrase and cannot sign.',
 		points: [
-			'Totals split into Bunker and Exposed, across accounts and chains',
-			'Transfers prepared from live chain data',
-			'Your own node for any chain',
-			'Mainnet and testnet kept apart; EVM chains added from a list'
+			'The endpoints you choose; the default public nodes see your addresses together',
+			'No analytics or account, here or in the extension',
+			'Totals split into Bunker and Exposed'
 		],
 		open: 'Open the web companion',
 		alt: 'The web companion: balances, and a transfer shown to the phone as a code',
 		extension: 'Download the browser extension',
 		install:
-			'For Chrome, Edge and Brave. Unzip it, open chrome://extensions, turn on Developer mode and choose Load unpacked. It does not update itself: new versions are on the ',
+			'For Chrome, Edge and Brave: unzip it, then Load unpacked in chrome://extensions. New versions and their SHA-256 are on the ',
 		releases: 'releases page',
-		after: ', with their checksums.'
+		after: '.'
 	},
 	platforms: {
 		title: 'Android and iPhone',
-		lead: 'Both apps use the same Rust core and the same test vectors, so a phrase gives the same accounts and a request the same signature on either phone.',
+		lead: 'One Rust core on both: the same phrase gives the same accounts.',
 		android: 'Android 8 or later',
 		ios: 'iOS 17 or later',
 		caption: 'Tested on iPhone 11 and 15 Pro, Samsung Galaxy S22 and Redmi K40.'
 	},
 	open: {
 		title: 'Open source and recoverable',
-		lead: 'You can get your funds back without Airkeys.',
 		items: [
 			{
-				title: 'Fixed protocol',
-				text: 'Every message between the phone and the web companion is specified, and version 1 will not change, so old and new apps keep working together.'
-			},
-			{
-				title: 'Recovery without Airkeys',
-				text: 'Your funds are your phrase on two documented paths. Bitcoin Core and Foundry can recover them; the steps are tested against the addresses Airkeys shows.',
+				title: 'Recover without Airkeys',
+				text: 'Bitcoin Core and Foundry find your funds from the phrase and the two documented paths.',
 				link: { label: 'Recovery guide', path: 'docs/RECOVERY.md' }
 			},
 			{
-				title: 'Independent checks',
-				text: 'Addresses are checked against independent tools. Signed transactions are mined by Bitcoin Core and executed on a fork of Ethereum mainnet.',
+				title: 'Checked independently',
+				text: 'Signed transactions are mined by Bitcoin Core (regtest) and executed on an anvil fork of Ethereum mainnet.',
 				link: { label: 'What is verified', path: 'docs/DESIGN.md#what-is-verified' }
 			},
 			{
-				title: 'MIT License',
-				text: 'The phone apps, the core and the web companion are all open source.'
+				title: 'An open protocol',
+				text: 'Every message is specified; a change old apps could misread gets a new version number.'
 			}
 		],
 		protocol: 'Protocol',
@@ -305,16 +306,12 @@ export const en: Content = {
 	},
 	pricing: {
 		title: 'Pricing',
-		lead: 'The store version and a build from source are the same app. The web companion is free.',
+		lead: 'The store version and a build from source are the same app. Buying it saves you the build and pays for Airkeys’ upkeep.',
 		build: {
 			name: 'Build it yourself',
 			price: 'Free',
 			per: 'forever',
-			points: [
-				'Full source, MIT License',
-				'Same features and accounts as the store version',
-				'Needs Android Studio or Xcode'
-			],
+			points: ['Needs Android Studio, or Xcode on a Mac'],
 			action: 'How to build',
 			guide: 'README.md#build'
 		},
@@ -322,57 +319,36 @@ export const en: Content = {
 			name: 'Google Play and the App Store',
 			price: site.price,
 			per: 'once',
-			points: [
-				'Official signed builds, only on these two stores',
-				'Updates through the store, which you can turn off',
-				'No subscription, in-app purchases, ads or account',
-				'Funds further development'
-			]
+			points: []
 		},
-		note: 'One price worldwide, shown in your currency. Android and iPhone are bought separately.'
+		note: 'Android and iPhone are bought separately. The web companion is free.'
 	},
 	faq: {
 		title: 'Questions',
 		items: [
 			{
-				q: 'If it is open source, why pay?',
-				a: 'You don’t have to: you can build it for free. Buying it gets you a signed build with updates, and pays for maintenance.'
+				q: 'What exactly does the phone sign?',
+				a: 'Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls.'
 			},
 			{
-				q: 'Can I use the web companion without the phone?',
-				a: 'Only to view balances. It never sees a recovery phrase and cannot sign; every transfer is signed on the phone.'
+				q: 'Who sees my addresses?',
+				a: 'The web companion, and the endpoints it reads from, which can tell they belong together. Point those at your own nodes to keep that to yourself.'
 			},
 			{
 				q: 'Does Airkeys create my recovery phrase?',
-				a: 'No. Bring a standard BIP-39 phrase of 12 to 24 words, with or without a passphrase. Airkeys keeps it in memory while the wallet is open and never stores it.'
-			},
-			{
-				q: 'Why a spare phone?',
-				a: 'The phone that signs must stay offline. Airkeys refuses to work while any radio or network connection is on.'
+				a: 'No. Bring a standard BIP-39 phrase of 12 to 24 words, with or without a passphrase.'
 			},
 			{
 				q: 'Will other wallets show the same addresses?',
-				a: 'No. Airkeys uses its own derivation paths, so a wallet importing the same phrase shows different, empty addresses. Tools that accept a full hardened path find yours.'
-			},
-			{
-				q: 'What if Airkeys disappears?',
-				a: 'Follow the recovery guide: Bitcoin Core and Foundry find every account from your phrase and the two documented paths.'
-			},
-			{
-				q: 'Do I have to move my funds after every transfer?',
-				a: 'No. Bunker mode, on by default, moves what is left on a network to an account whose key is still hidden, and shows the extra fee before you sign. Turn it off in the web companion’s Settings to use Airkeys as a plain cold wallet: a send then moves only what you enter.'
+				a: 'No: the paths are Airkeys’ own. Tools that take a full hardened path find them, such as a Bitcoin Core descriptor or Foundry’s cast.'
 			},
 			{
 				q: 'Is a quantum computer a real threat?',
-				a: 'Not today. For funds held for years, sharing only addresses costs nothing, and bunker mode keeps unspent funds behind keys no one has seen.'
-			},
-			{
-				q: 'Which networks and tokens?',
-				a: 'Bitcoin, and coins and ERC-20 tokens on Ethereum, Base, Arbitrum, OP, Polygon, BNB Smart Chain, Avalanche, Monad and 15 more EVM networks, their testnets, and any EVM chain you add. Tokens Airkeys does not list are signed with a warning.'
+				a: 'Not yet: no quantum computer today can break the keys Bitcoin and Ethereum use, and no one knows when one will. For funds held for years, hiding their public keys is a cheap precaution: sharing only addresses costs nothing, and bunker mode only the fees of moving.'
 			},
 			{
 				q: 'How do I know my copy is genuine?',
-				a: 'Install it only from the official store listings or build it from source. Keep the phone offline and turn off automatic updates.'
+				a: 'Install it only from the official store listings, or build it from source. The README will list the signing certificates of the store builds.'
 			}
 		]
 	},
@@ -404,7 +380,7 @@ export const zh: Content = {
 	meta: {
 		title: 'Airkeys：只分享地址的冷钱包',
 		description:
-			'Airkeys 把一台断网的闲置手机变成冷钱包，支持比特币、以太坊和 EVM 链。它只分享地址，不分享公钥，只签你看过的转账。开源。'
+			'Airkeys 把一台断网的闲置手机变成冷钱包，支持比特币、以太坊和 EVM 链。电脑拿到的只有地址；账户的公钥只在它转出时才交给电脑。开源。'
 	},
 	nav: {
 		how: '原理',
@@ -416,8 +392,9 @@ export const zh: Content = {
 	},
 	hero: {
 		eyebrow: '开源 · 离线手机 · 比特币与 EVM',
-		title: '从不暴露公钥的冷钱包。',
-		lead: 'Airkeys 运行在一台断网的闲置手机上。它只对外提供地址，地址背后的公钥在你转出之前无人知晓。量子计算机需要公钥才能下手。',
+		// a line may break only after the comma (h1 keeps CJK words whole)
+		title: '在你转出之前，\u200b公钥不会暴露。',
+		lead: '一台断网的闲置手机只在内存中保存助记词，由它派生私钥并在本机签名。电脑拿到的只有地址；账户的公钥只会随这个账户签好的交易交给电脑。',
 		primary: '获取手机 App',
 		secondary: '原理',
 		note: '即将上架 Google Play 和 App Store。'
@@ -426,164 +403,163 @@ export const zh: Content = {
 		{ src: 'home.png', alt: '手机上一个账户的比特币和以太坊地址' },
 		{ src: 'code.png', alt: '手机以动态码展示账户' }
 	],
-	facts: ['只给地址', '只在离线时工作', '不存储', '硬化派生', '可读的 JSON', 'MIT 许可证'],
+	facts: ['只给地址', '只在离线时签名', '不存储', 'MIT 开源'],
 	why: {
 		title: '大多数冷钱包会把公钥交给电脑',
-		lead: '能破解椭圆曲线的量子计算机，可以从公钥算出私钥。地址是公钥的哈希，所以从未转出过的账户，公钥不会暴露。但大多数冷钱包连接电脑时，还是会把公钥发过去。',
-		head: ['连接方式', '电脑拿到的'],
+		lead: '足够大的量子计算机可能从公钥算出私钥。任何钱包在账户转出时都会公开它的公钥；但按常见用法，大多数冷钱包连从未转出的账户的公钥也一并交了出去。',
+		head: ['常见用法', '电脑拿到的'],
 		rows: [
-			['Ledger，通过 Ledger Live', '每个地址都附带公钥'],
-			['Trezor，连接 MetaMask', '扩展公钥，可推出所有账户的公钥'],
-			['二维码隔离冷钱包', '一次同步的扩展公钥'],
+			['Ledger Live、Trezor Suite', '每个比特币账户的扩展公钥'],
+			['硬件钱包接入 MetaMask', '扩展公钥，即所有账户的公钥'],
+			['二维码隔离冷钱包', '一次导出的扩展公钥'],
 			['Airkeys', '只有地址']
-		],
-		note: 'Airkeys 的每个账户都在各自的硬化路径上，一个账户转出后暴露的公钥，推不出其他账户。'
+		]
 	},
 	how: {
 		title: '原理',
-		lead: '离线手机保管密钥并签名，电脑上的网页助手只知道地址。两者通过动态码交换信息：一边屏幕显示，另一边摄像头读取。',
 		flow: {
 			phone: '离线手机',
-			phoneNote: '密钥只在内存里',
+			phoneNote: '签名，不存储',
 			code: '动态码',
-			codeNote: '可读的 JSON，双向',
+			codeNote: '一边显示，一边读取',
 			web: '网页助手',
-			webNote: '地址、余额、广播'
+			webNote: '查余额、广播'
 		},
 		steps: [
 			{
 				title: '让手机断网',
-				text: '在闲置手机上安装 Airkeys，打开飞行模式，关闭 Wi-Fi 和蓝牙。Airkeys 检查每个无线模块的实际状态，而不只是开关，全部关闭后才开始工作。'
+				text: '打开飞行模式，关闭 Wi-Fi 和蓝牙。Airkeys 确认手机已离线后才开始工作。'
 			},
 			{
 				title: '输入助记词',
-				text: '输入 BIP-39 助记词，或扫描 SeedQR。助记词只在内存中，关闭钱包即清除，从不写入手机。'
+				text: '手动输入（可带密码短语），或扫描 SeedQR（标准或紧凑格式）。助记词只在内存里，从不保存。'
 			},
 			{
 				title: '连接',
-				text: '手机把地址显示成动态码，一次最多 100 个账户。网页助手用摄像头读取，显示每个账户在各条链上的余额。'
+				text: '手机把地址显示成动态码，网页助手用摄像头读取。'
 			},
 			{
 				title: '转出',
-				text: '网页助手把转账显示成动态码。手机读取后列出每个收款方、金额、链和手续费，你按住按钮时签名，再由网页助手广播。'
+				text: '网页助手准备转账；手机列出每个收款方、金额和手续费，你按住按钮时签名。'
 			}
 		]
 	},
 	bunker: {
 		title: '地堡模式',
-		lead: '从一个账户转出会暴露它的公钥。默认情况下，同一次签名会把剩余资产转到一个公钥从未暴露过的新账户。',
+		lead: '转出会暴露账户的公钥。地堡模式默认开启，在同一次签名里把剩余资产转到一个新账户。',
 		points: [
 			{
 				title: '地堡与已暴露',
-				text: '网页助手把总资产分成两部分：公钥从未暴露的，和公钥已经签过名的。已暴露的资产旁有“转移”按钮。'
+				text: '网页助手把总资产分成两部分：公钥从未暴露的，和需要转移的。'
 			},
 			{
-				title: '独立的派生路径',
-				text: '每个账户都派生自 Airkeys 自己的第一步 65738275′（即 “AIRK”），每一步都硬化。标准钱包导出的扩展公钥推不出这些账户。'
-			},
-			{
-				title: '可选',
-				text: '转出时可以把剩余资产留在原账户；也可以关掉地堡模式，把 Airkeys 当普通冷钱包用：Bitcoin 的找零会退回同一个账户，收款也一直用同一个地址。'
+				title: '也可以当普通冷钱包',
+				text: '关掉地堡模式：转出时只转你填写的金额，找零留在原账户。'
 			}
 		],
-		alt: '网页助手的总资产，分为地堡与已暴露'
+		alt: '网页助手的总资产，分为地堡和已暴露两部分'
 	},
 	features: {
-		title: '安全设计',
-		lead: '密钥只在一台离线手机上，签名前你能看清每一项内容。',
+		title: '保护措施',
 		items: [
 			{
 				title: '强制断网',
-				text: 'Wi-Fi、蓝牙、移动数据和网络连接都按手机实际观察到的状态检查。任何一个恢复，一切暂停。'
+				text: '只要手机检测到网络、Wi-Fi、移动数据或蓝牙开着，就不显示、不扫码、不签名。iPhone 检测不到“Wi-Fi 打开但未连接”。'
 			},
 			{
 				title: '不存储',
-				text: '没有账户、文件和备份。Android 版没有联网权限。关闭钱包后，助记词从内存中清除。'
+				text: '助记词只在内存里，关闭钱包即清除：没有账户、文件或备份。Android 版没有联网权限。'
 			},
 			{
 				title: '明文签名',
-				text: '手机用可读的字段构造每一笔交易，只签转账，并先显示每个收款方、金额和手续费。'
+				text: '手机根据请求的字段自己构造每笔交易，签名前显示每个收款方、金额和手续费，按住才签。'
+			},
+			{
+				title: '只签转账',
+				text: '比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。'
 			},
 			{
 				title: '可读的动态码',
-				text: '每条消息都是纯 JSON。任何 Lumen Code 读取器都能让你确认动态码里没有密钥。'
+				text: '两个 App 都会显示动态码里的 JSON，你可以自己核对没有密钥离开手机。'
 			},
 			{
-				title: '隐私屏幕',
-				text: 'Android 禁止对助记词截屏和录屏；iPhone 在录屏和多任务界面中隐藏它。输入法被告知不要学习，iPhone 拒绝第三方输入法。'
-			},
-			{
-				title: '同一个内核',
-				text: 'Android 和 iPhone 使用同一个 Rust 内核，已对照 Bitcoin Core 和以太坊主网分叉测试。'
+				title: '屏幕保护',
+				text: '输入助记词的界面不会出现在录屏和多任务界面里；Android 还会阻止截屏。Android 要求键盘不学习输入内容；iPhone 拒绝第三方键盘，并关闭输入建议。'
 			}
-		]
-	},
-	model: {
-		title: '什么在保护你',
-		head: ['别人拿到了', '保护资产的是'],
-		rows: [
-			['你的电脑和网页助手', '它们只知道地址，手机签名前会显示每笔转账'],
-			['量子计算机', '从未转出过的账户：公钥无人知晓'],
-			['关闭 Airkeys 后的手机', '手机上什么都没存'],
-			['你的助记词', '没有。Airkeys 不生成也不保存助记词，请自己保管好']
 		],
-		points: [
-			'Airkeys 尚未经过第三方审计，请先用小额试用。',
-			'请使用干净的手机：手机上已有的恶意软件，Airkeys 防不住。'
+		tests: '每项保护措施的测试检查了什么',
+		note: '尚未经过第三方审计。请先用小额，并使用恢复过出厂设置的手机。'
+	},
+	threats: {
+		title: '谁能做什么',
+		head: ['如果别人拿到', '能做到', '做不到'],
+		rows: [
+			[
+				'你的电脑或网页助手',
+				'看到你的地址和余额；向手机发起转账请求。',
+				'签名；让收款方、金额或手续费不出现在手机的核对页上；得知从未转出过的账户的公钥。'
+			],
+			['你的手机，钱包已关闭', '', '在 Airkeys 的数据里找到助记词或密钥：它什么都不存。'],
+			[
+				'你的手机，钱包开着',
+				'像你一样签任何转账：没有 PIN，钱包在后台也保持打开，直到你关闭它。',
+				''
+			],
+			[
+				'能破解 secp256k1 的量子计算机',
+				'算出转出过的账户的私钥：它的公钥已经上链，交易等待确认时也在交易池里可见。',
+				'算出从未转出过的账户的私钥：外界只知道它公钥的哈希。'
+			],
+			['手机系统的控制权，或手机上的恶意软件', '在你输入时读到助记词。', ''],
+			['你的助记词', '一切，在任何钱包里。Airkeys 不生成也不保存它，保管好它是你的事。', '']
 		]
 	},
 	networks: {
-		title: '支持的网络',
-		lead: '一套助记词同时对应比特币和 EVM 账户。',
-		bitcoin: 'BTC，可转到任意地址类型，使用原生隔离见证账户。',
-		evm: 'ETH 和 ERC-20 代币，以下各链地址相同：',
-		more: '以及你添加的任何 EVM 链。'
+		title: '网络',
+		bitcoin:
+			'P2WPKH 账户，路径 m/65738275′/84′/0′/0′/0′/i′，每一步都硬化：转出之前公钥一直是哈希（Taproot 输出会直接显示公钥）。可以付款到任何地址类型；交易可替换（RBF）。',
+		evm: '账户路径 m/65738275′/44′/60′/0′/0′/i′，每一步都硬化。以 EIP-1559 或旧格式转账原生币和约 300 种已收录代币，支持',
+		more: '等另外 {n} 个网络，也可以添加任何 EVM 链。'
 	},
 	web: {
 		title: '网页助手',
-		lead: '网页助手配合手机 App 使用，不是钱包：它从不接触、索要或生成助记词，也无法签名。它显示手机分享的地址的余额，准备转账交给手机签名，并广播手机签好的交易。它是只连接你指定节点的静态网站，可以直接用 airkeys.app，也可以自己部署，或作为浏览器扩展加载。',
+		lead: '一个静态网站：查询余额、准备转账，并广播手机签好的交易。它从不接触助记词，也无法签名。',
 		points: [
-			'按地堡与已暴露汇总各账户、各链的资产',
-			'根据链上实时数据准备转账',
-			'任何链都可以使用自己的节点',
-			'主网和测试网分开；可从列表添加 EVM 链'
+			'节点由你选择；默认的公共节点能看出你的地址属于同一个钱包',
+			'没有统计代码，也不需要账号，浏览器扩展也一样',
+			'按地堡与已暴露汇总资产'
 		],
 		open: '打开网页助手',
 		alt: '网页助手：余额，以及以动态码交给手机的一笔转账',
 		extension: '下载浏览器扩展',
 		install:
-			'适用于 Chrome、Edge 和 Brave。解压后打开 chrome://extensions，开启“开发者模式”，选择“加载已解压的扩展程序”。扩展不会自动更新，新版本和校验值在',
+			'适用于 Chrome、Edge 和 Brave：解压后在 chrome://extensions 里“加载已解压的扩展程序”。新版本及其 SHA-256 在',
 		releases: '发布页面',
 		after: '。'
 	},
 	platforms: {
-		title: 'Android 与 iPhone',
-		lead: '两个 App 使用同一个 Rust 内核和同一套测试向量，同一套助记词在两台手机上得到相同的账户，同一笔请求得到相同的签名。',
-		android: 'Android 8 及以上',
-		ios: 'iOS 17 及以上',
+		title: 'Android 和 iPhone',
+		lead: '两边用同一个 Rust 核心：同一组助记词得到同样的账户。',
+		android: 'Android 8 或更高版本',
+		ios: 'iOS 17 或更高版本',
 		caption: '已在 iPhone 11、iPhone 15 Pro、三星 Galaxy S22 和红米 K40 上测试。'
 	},
 	open: {
-		title: '开源，可独立恢复',
-		lead: '不用 Airkeys 也能找回资产。',
+		title: '开源，可恢复',
 		items: [
 			{
-				title: '固定的协议',
-				text: '手机和网页助手之间的每条消息都有规范，版本 1 不会再改，新旧 App 可以互通。'
-			},
-			{
-				title: '不用 Airkeys 恢复',
-				text: '你的资产就是助记词加两条公开的派生路径。Bitcoin Core 和 Foundry 都能恢复，步骤已对照 Airkeys 显示的地址测试。',
+				title: '没有 Airkeys 也能恢复',
+				text: '用 Bitcoin Core 和 Foundry，根据助记词和两条公开的路径找回资产。',
 				link: { label: '恢复指南', path: 'docs/RECOVERY.md' }
 			},
 			{
-				title: '独立核验',
-				text: '地址对照独立工具核验。签好的交易由 Bitcoin Core 打包，并在以太坊主网分叉上执行。',
-				link: { label: '验证了哪些内容', path: 'docs/DESIGN.md#what-is-verified' }
+				title: '独立验证',
+				text: '签好的交易由 Bitcoin Core（regtest）打包，并在以太坊主网的 anvil 分叉上执行。',
+				link: { label: '验证了什么', path: 'docs/DESIGN.md#what-is-verified' }
 			},
 			{
-				title: 'MIT 许可证',
-				text: '手机 App、内核和网页助手全部开源。'
+				title: '公开的协议',
+				text: '每条消息都有公开的规范；旧版本可能误读的改动，会使用新的版本号。'
 			}
 		],
 		protocol: '协议',
@@ -592,70 +568,49 @@ export const zh: Content = {
 	},
 	pricing: {
 		title: '定价',
-		lead: '商店版和自己编译的是同一个 App。网页助手免费。',
+		lead: '商店版和自己编译的是同一个 App。买商店版省去编译，也支持 Airkeys 的持续维护。',
 		build: {
 			name: '自己编译',
 			price: '免费',
 			per: '永久',
-			points: ['完整源码，MIT 许可证', '功能和账户与商店版相同', '需要 Android Studio 或 Xcode'],
-			action: '怎样编译',
+			points: ['需要 Android Studio，或 Mac 上的 Xcode'],
+			action: '如何编译',
 			guide: 'README.md#build'
 		},
 		store: {
 			name: 'Google Play 与 App Store',
 			price: site.price,
 			per: '一次性',
-			points: [
-				'官方签名版本，只在这两家商店发布',
-				'通过商店更新，可以关闭',
-				'无订阅、内购、广告和账户',
-				'用于后续开发'
-			]
+			points: []
 		},
-		note: '全球统一定价，按你所在地区的货币显示。Android 和 iPhone 需分别购买。'
+		note: 'Android 和 iPhone 需要分别购买。网页助手免费。'
 	},
 	faq: {
 		title: '常见问题',
 		items: [
 			{
-				q: '开源为什么还要付费？',
-				a: '不必付费，可以自己免费编译。购买得到的是带更新的官方签名版本，也为维护出一份力。'
+				q: '手机到底签什么？',
+				a: '从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。'
 			},
 			{
-				q: '不用手机，能只用网页助手吗？',
-				a: '只能查看余额。它从不接触助记词，也无法签名；每一笔转账都在手机上签名。'
+				q: '谁能看到我的地址？',
+				a: '网页助手，以及它查询的节点，它们能看出这些地址属于同一个钱包。把节点换成你自己的，就只有你知道。'
 			},
 			{
 				q: 'Airkeys 会生成助记词吗？',
-				a: '不会。请使用一套标准 BIP-39 助记词，12 到 24 个词，有没有密码短语都可以。Airkeys 只在钱包打开时把它放在内存里，从不保存。'
+				a: '不会。请使用 12 到 24 个词的标准 BIP-39 助记词，可以带密码短语。'
 			},
 			{
-				q: '为什么要用闲置手机？',
-				a: '签名的手机必须一直断网。只要有无线模块或网络连接开着，Airkeys 就不工作。'
-			},
-			{
-				q: '其他钱包会显示同样的地址吗？',
-				a: '不会。Airkeys 使用自己的派生路径，其他钱包导入同一套助记词会显示别的、空的地址。支持完整硬化路径的工具能找到你的账户。'
-			},
-			{
-				q: 'Airkeys 不在了怎么办？',
-				a: '按恢复指南操作：Bitcoin Core 和 Foundry 可以根据助记词和两条公开路径找回每个账户。'
-			},
-			{
-				q: '每次转账后都要转移资产吗？',
-				a: '不用。地堡模式默认开启，会把这条链上剩下的资产转到公钥未暴露的账户，签名前会显示多出的手续费。在网页助手的设置里关掉它，Airkeys 就是一个普通冷钱包：转出时只转你填写的金额。'
+				q: '其他钱包能看到同样的地址吗？',
+				a: '不能：路径是 Airkeys 自己的。接受完整硬化路径的工具能找到它们，比如 Bitcoin Core 的 descriptor 或 Foundry 的 cast。'
 			},
 			{
 				q: '量子计算机真的是威胁吗？',
-				a: '现在还不是。对长期持有的资产来说，只分享地址没有代价，地堡模式让没花掉的资产始终在无人见过的公钥后面。'
+				a: '目前还不是：现在没有量子计算机能破解比特币和以太坊使用的密钥，什么时候能也没人知道。如果资产要放很多年，把公钥藏起来是低成本的预防：只分享地址不花钱，地堡模式只多付转移的手续费。'
 			},
 			{
-				q: '支持哪些网络和代币？',
-				a: '比特币；以及以太坊、Base、Arbitrum、OP、Polygon、BNB 智能链、Avalanche、Monad 等 23 个 EVM 网络和它们的测试网，还有你添加的任何 EVM 链上的原生币与 ERC-20 代币。Airkeys 未收录的代币也能签，但会提示。'
-			},
-			{
-				q: '怎么确认装的是正版？',
-				a: '只从官方商店页面安装，或从源码编译。手机保持断网，并关闭自动更新。'
+				q: '怎么确认我的 App 是正版？',
+				a: '只从官方商店页面安装，或者自己从源码编译。README 会列出商店版本的签名证书。'
 			}
 		]
 	},

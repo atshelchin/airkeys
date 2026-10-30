@@ -8,6 +8,8 @@
 
 	let { c }: { c: Content } = $props();
 	const chains = registry.evm.filter((x) => !x.testnet).map((x) => x.name);
+	// the networks named; the rest are counted
+	const MAIN_CHAINS = 7;
 	// the web app, relative so the page works from any folder it is hosted in
 	const app = $derived(c.path === '/' ? 'app/' : '../app/');
 	const home = $derived(c.path === '/' ? './' : '../');
@@ -22,12 +24,12 @@
 		'M5 5.5a7 2.5 0 1 0 14 0a7 2.5 0 1 0-14 0M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5M3 3l18 18',
 		// an eye
 		'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+		// an arrow: a transfer
+		'M4 12h15M13 6l6 6-6 6',
 		// braces
 		'M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1',
 		// a screen with a lock
-		'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 21h8M12 17v4M10 11h4v3h-4zM10.5 11V9.5a1.5 1.5 0 0 1 3 0V11',
-		// two phones, one core
-		'M5 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 17h1M16 17h1'
+		'M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 21h8M12 17v4M10 11h4v3h-4zM10.5 11V9.5a1.5 1.5 0 0 1 3 0V11'
 	];
 </script>
 
@@ -97,13 +99,11 @@
 					{/each}
 				</tbody>
 			</table>
-			<p class="table-note">{c.why.note}</p>
 		</div>
 	</section>
 
 	<section id="how" class="section wrap">
 		<h2>{c.how.title}</h2>
-		<p class="section-lead">{c.how.lead}</p>
 		<div
 			class="flow"
 			role="img"
@@ -157,7 +157,6 @@
 
 	<section id="security" class="section wrap">
 		<h2>{c.features.title}</h2>
-		<p class="section-lead">{c.features.lead}</p>
 		<ul class="features">
 			{#each c.features.items as item, i (item.title)}
 				<li class="card">
@@ -167,30 +166,35 @@
 				</li>
 			{/each}
 		</ul>
-	</section>
-
-	<section class="section wrap">
-		<h2>{c.model.title}</h2>
-		<div class="card table-card">
-			<table class="model">
+		<p class="tested">
+			<a href={repoFile('docs/DESIGN.md#the-protections-airkeysapp-names')} rel="external"
+				>{c.features.tests} →</a
+			>
+		</p>
+		<h3 class="threats-title">{c.threats.title}</h3>
+		<div class="card table-card threats">
+			<table>
 				<thead>
-					<tr><th scope="col">{c.model.head[0]}</th><th scope="col">{c.model.head[1]}</th></tr>
+					<tr>
+						{#each c.threats.head as h (h)}<th scope="col">{h}</th>{/each}
+					</tr>
 				</thead>
 				<tbody>
-					{#each c.model.rows as row (row[0])}
-						<tr><th scope="row">{row[0]}</th><td>{row[1]}</td></tr>
+					{#each c.threats.rows as [who, can, cannot] (who)}
+						<tr>
+							<th scope="row">{who}</th>
+							<td data-head={c.threats.head[1]} class:none={!can}>{can || '—'}</td>
+							<td data-head={c.threats.head[2]} class:none={!cannot}>{cannot || '—'}</td>
+						</tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
-		<ul class="points">
-			{#each c.model.points as point (point)}<li>{point}</li>{/each}
-		</ul>
+		<p class="caveat">{c.features.note}</p>
 	</section>
 
 	<section class="section wrap">
 		<h2>{c.networks.title}</h2>
-		<p class="section-lead">{c.networks.lead}</p>
 		<div class="networks">
 			<div class="card net">
 				<Badge network="bitcoin" size={44} />
@@ -203,7 +207,11 @@
 				<Badge network="evm" size={44} />
 				<div>
 					<h3>Ethereum & EVM</h3>
-					<p>{c.networks.evm} {chains.join(', ')}, {c.networks.more}</p>
+					<p>
+						{c.networks.evm}
+						{chains.slice(0, MAIN_CHAINS).join(c.lang === 'zh' ? '、' : ', ')}
+						{c.networks.more.replace('{n}', String(chains.length - MAIN_CHAINS))}
+					</p>
 				</div>
 			</div>
 		</div>
@@ -266,7 +274,6 @@
 
 	<section class="section wrap">
 		<h2>{c.open.title}</h2>
-		<p class="section-lead">{c.open.lead}</p>
 		<ul class="open two">
 			{#each c.open.items as item (item.title)}
 				<li>
@@ -304,9 +311,11 @@
 			<div class="card plan featured">
 				<h3>{c.pricing.store.name}</h3>
 				<p class="price">{c.pricing.store.price} <small>{c.pricing.store.per}</small></p>
-				<ul>
-					{#each c.pricing.store.points as point (point)}<li>{point}</li>{/each}
-				</ul>
+				{#if c.pricing.store.points.length}
+					<ul>
+						{#each c.pricing.store.points as point (point)}<li>{point}</li>{/each}
+					</ul>
+				{/if}
 				{#if launched}
 					<div class="plan-stores">
 						{#each listings.filter((store) => store.url) as store (store.name)}
@@ -512,6 +521,8 @@
 	}
 	h1 {
 		text-wrap: balance;
+		/* Chinese breaks only where the title allows (a zero-width space), never inside a word */
+		word-break: keep-all;
 		font-size: clamp(38px, 5.6vw, 62px);
 		font-weight: 700;
 		line-height: 1.08;
@@ -668,17 +679,70 @@
 		color: var(--safe);
 		font-weight: 600;
 	}
-	.table-note {
-		padding: 14px 20px;
-		border-top: 1px solid var(--stroke);
-		color: var(--dim);
-		font-size: 15px;
-	}
 	@media (max-width: 560px) {
 		th,
 		td {
 			padding: 12px 12px;
 			font-size: 14px;
+		}
+	}
+	.tested {
+		margin-top: 16px;
+		font-size: 15px;
+	}
+	.threats-title {
+		margin-top: 48px;
+		font-size: 20px;
+	}
+	.threats.table-card {
+		margin-top: 16px;
+	}
+	.threats th[scope='row'] {
+		width: 28%;
+	}
+	.threats td {
+		width: 36%;
+	}
+	.threats td.none {
+		color: var(--faint);
+	}
+	/* on a phone each party is a block: who, then what they can and cannot do */
+	@media (max-width: 640px) {
+		.threats thead {
+			display: none;
+		}
+		.threats tr,
+		.threats th[scope='row'],
+		.threats td {
+			display: block;
+			width: auto;
+		}
+		.threats tbody th[scope='row'] {
+			border-bottom: none;
+			padding-bottom: 4px;
+		}
+		.threats td {
+			border-bottom: none;
+			padding-top: 4px;
+			padding-bottom: 4px;
+		}
+		.threats td.none {
+			display: none;
+		}
+		.threats td::before {
+			content: attr(data-head) ': ';
+			font-weight: 600;
+			color: var(--faint);
+		}
+		.threats td:lang(zh)::before {
+			content: attr(data-head) '：';
+		}
+		.threats tr {
+			padding-bottom: 8px;
+			border-bottom: 1px solid var(--stroke);
+		}
+		.threats tbody tr:last-child {
+			border-bottom: none;
 		}
 	}
 
@@ -782,6 +846,8 @@
 	}
 	.steps p {
 		color: var(--dim);
+		font-size: 16px;
+		line-height: 1.6;
 	}
 	.step-number {
 		display: inline-grid;
@@ -838,6 +904,8 @@
 	}
 	.features p {
 		color: var(--dim);
+		font-size: 16px;
+		line-height: 1.6;
 	}
 	.icon {
 		width: 28px;
@@ -854,16 +922,38 @@
 		}
 	}
 	@media (max-width: 600px) {
+		/* a list rather than six cards: the icon beside the title and its line */
 		.features {
 			grid-template-columns: 1fr;
+			gap: 10px;
+		}
+		.features li {
+			display: grid;
+			grid-template-columns: 24px 1fr;
+			column-gap: 14px;
+			align-items: start;
+			padding: 14px 16px;
+		}
+		.features li .icon {
+			grid-row: span 2;
+			margin: 2px 0 0;
+		}
+		.features li h3,
+		.features li p {
+			margin: 0;
 		}
 	}
-	.points {
-		margin: 24px 0 0;
-		padding-left: 1.2em;
+	/* what Airkeys cannot do for you, under the protections */
+	.caveat {
+		margin-top: 24px;
+		padding: 14px 18px;
+		border-left: 3px solid var(--warn);
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--warn) 7%, transparent);
 		color: var(--dim);
-		display: grid;
-		gap: 8px;
+		max-width: 44em;
+		font-size: 16px;
+		line-height: 1.6;
 	}
 
 	/* Networks */
@@ -882,6 +972,8 @@
 	.net p {
 		color: var(--dim);
 		margin-top: 6px;
+		font-size: 16px;
+		line-height: 1.6;
 	}
 	@media (max-width: 760px) {
 		.networks {
@@ -906,6 +998,7 @@
 		grid-template-columns: repeat(2, 1fr);
 		gap: 12px 32px;
 		color: var(--dim);
+		font-size: 16px;
 	}
 	.ticks li {
 		padding-left: 28px;
@@ -983,6 +1076,8 @@
 	}
 	.open p {
 		color: var(--dim);
+		font-size: 16px;
+		line-height: 1.6;
 	}
 	.more {
 		font-weight: 600;

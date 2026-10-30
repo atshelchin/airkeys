@@ -14,10 +14,10 @@ Airkeys: Offline Cold Wallet
 Addresses only, clear signing
 ```
 
-## Promotional text (153/170)
+## Promotional text (161/170)
 
 ```
-Turn a spare phone into a cold wallet. It signs only while offline, shows every recipient, amount and fee first, and shares addresses, never public keys.
+Turn a spare phone into a cold wallet. It signs only while offline, shows every recipient, amount and fee first, and keeps a key hidden until its account spends.
 ```
 
 ## Keywords (100/100)
