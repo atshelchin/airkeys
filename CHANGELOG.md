@@ -7,6 +7,8 @@ message changes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-10-30
+
 ### Added
 
 - 23 EVM mainnets and 8 testnets, after Vela Wallet's list (Monad, Robinhood Chain, Arc, X
@@ -95,5 +97,6 @@ message changes.
   standard wallet exported for the same phrase is an ancestor of an Airkeys account. Addresses
   derived earlier are on the old paths: move their funds first.
 
-[Unreleased]: https://github.com/mondaylabsltd/airkeys/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mondaylabsltd/airkeys/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mondaylabsltd/airkeys/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mondaylabsltd/airkeys/releases/tag/v0.1.0

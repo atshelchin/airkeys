@@ -6,6 +6,7 @@ What Google Play and the App Store ask for, ready to paste or upload, and how a 
 |---|---|
 | `app-store/listing-en.md`, `app-store/listing-zh-Hans.md` | name, subtitle, promotional text, keywords, description, URLs |
 | `google-play/listing-en-US.md`, `google-play/listing-zh-CN.md` | name, short and full description |
+| `launch-checklist.html` | the launch day, in order, with checkboxes: open it in a browser |
 | `review-notes.md` | notes for App Review and Play's "App access" |
 | `privacy-and-compliance.md` | App Privacy, Data safety, ratings, export compliance, pricing, availability |
 | `app-store/icon-1024.png`, `google-play/icon-512.png` | store icons |

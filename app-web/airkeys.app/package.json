@@ -1,7 +1,7 @@
 {
 	"name": "airkeys-web",
 	"private": true,
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"type": "module",
 	"description": "Airkeys on the web: the site, and the online side of the Airkeys cold wallet — balances, transfer requests, broadcasting.",
 	"license": "MIT",

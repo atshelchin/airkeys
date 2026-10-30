@@ -9,7 +9,7 @@ pub struct ViewModel {
     pub screen: Screen,
     /// A one-time message (an error, a confirmation), shown over the screen.
     pub toast: Option<String>,
-    /// "Airkeys 0.1.0 · protocol v1"
+    /// "Airkeys 0.2.0 · protocol v1"
     pub version: String,
     /// The language every string above is in (`Action::Language` sets it), for the words a
     /// shell draws itself.

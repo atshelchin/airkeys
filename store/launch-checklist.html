@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airkeys 上架检查</title>
+<style>
+	:root {
+		--bg: #f7f7f5;
+		--card: #ffffff;
+		--text: #1b1c1e;
+		--dim: #5d6168;
+		--faint: #8b9098;
+		--stroke: #e3e3df;
+		--accent: #b7791f;
+		--ok: #2f855a;
+		--warn: #b45309;
+		--warn-bg: #fdf3e3;
+		--code-bg: #f0f0ec;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			--bg: #0f1012;
+			--card: #17181b;
+			--text: #ececea;
+			--dim: #a4a8ae;
+			--faint: #757a82;
+			--stroke: #2a2c30;
+			--accent: #f2b544;
+			--ok: #5fcf8f;
+			--warn: #f2b544;
+			--warn-bg: #2a2214;
+			--code-bg: #202226;
+		}
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		background: var(--bg);
+		color: var(--text);
+		font: 16px/1.6 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+	}
+	main { max-width: 760px; margin: 0 auto; padding: 32px 16px 80px; }
+	h1 { font-size: 26px; margin: 0 0 4px; }
+	.sub { color: var(--dim); margin: 0 0 20px; }
+	.bar {
+		position: sticky; top: 0; z-index: 1;
+		background: var(--bg);
+		padding: 12px 0;
+		display: flex; align-items: center; gap: 12px;
+		border-bottom: 1px solid var(--stroke);
+	}
+	.track { flex: 1; height: 8px; border-radius: 4px; background: var(--stroke); overflow: hidden; }
+	.fill { height: 100%; width: 0; background: var(--ok); transition: width 0.2s; }
+	.count { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 14px; white-space: nowrap; }
+	button.reset {
+		font: inherit; font-size: 13px; color: var(--dim);
+		background: none; border: 1px solid var(--stroke); border-radius: 6px; padding: 2px 10px; cursor: pointer;
+	}
+	.note {
+		background: var(--warn-bg);
+		border-left: 3px solid var(--warn);
+		border-radius: 6px;
+		padding: 12px 14px;
+		margin: 20px 0;
+		font-size: 15px;
+	}
+	h2 { font-size: 19px; margin: 36px 0 4px; }
+	h2 small { font-weight: 400; color: var(--faint); font-size: 14px; margin-left: 6px; }
+	.lead { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+	ul.done, ol.items { list-style: none; padding: 0; margin: 0; }
+	ul.done li {
+		padding: 6px 0 6px 26px; position: relative; color: var(--dim); font-size: 15px;
+	}
+	ul.done li::before { content: '✓'; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+	ol.items li {
+		background: var(--card);
+		border: 1px solid var(--stroke);
+		border-radius: 10px;
+		margin: 8px 0;
+	}
+	ol.items label {
+		display: grid; grid-template-columns: 22px 1fr; gap: 10px;
+		padding: 12px 14px; cursor: pointer;
+	}
+	ol.items input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--ok); }
+	ol.items li.checked .t { color: var(--faint); text-decoration: line-through; }
+	.t { font-weight: 600; }
+	.d { color: var(--dim); font-size: 14px; margin-top: 2px; }
+	.d p { margin: 4px 0; }
+	.tag {
+		display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px;
+		margin-left: 6px; vertical-align: 2px; color: var(--warn); border: 1px solid var(--warn);
+	}
+	code, pre {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+		background: var(--code-bg); border-radius: 5px;
+	}
+	code { padding: 1px 5px; overflow-wrap: anywhere; }
+	pre { padding: 10px 12px; margin: 6px 0 0; overflow-x: auto; white-space: pre; }
+	a { color: var(--accent); }
+	footer { margin-top: 40px; color: var(--faint); font-size: 13px; }
+	@media print {
+		.bar, button.reset { display: none; }
+		ol.items li { break-inside: avoid; }
+	}
+</style>
+</head>
+<body>
+<main>
+	<h1>Airkeys 上架检查</h1>
+	<p class="sub">Google Play 和 App Store，从准备到提交，按顺序做。勾选只存在这台电脑的浏览器里。</p>
+
+	<div class="bar">
+		<div class="track"><div class="fill" id="fill"></div></div>
+		<span class="count" id="count">0 / 0</span>
+		<button class="reset" id="reset" type="button">清空</button>
+	</div>
+
+	<div class="note">
+		今天能完成的是<b>提交</b>，不是上线。Apple 审核通常 1–2 天；Google Play 的新应用可能要 7 天或更久。
+		建议两边都选“审核通过后手动发布”，再同一天放出。
+	</div>
+
+	<h2>已就绪 <small>2026-10-30 核对过</small></h2>
+	<ul class="done">
+		<li>airkeys.app 的 <code>/privacy/</code>、<code>/terms/</code>、<code>/app/</code> 都能打开（两个商店都要链接隐私政策）</li>
+		<li>Android：targetSdk 36；64 位原生库按 16 KB 对齐（Play 对含原生代码的应用的要求）</li>
+		<li>测试钩子只在调试版：Android release 的 <code>TEST_HOOKS</code> 为 false，iOS 在 <code>#if DEBUG</code> 里</li>
+		<li>iOS：<code>ITSAppUsesNonExemptEncryption = NO</code>，<code>PrivacyInfo.xcprivacy</code> 已有，只支持 iPhone，团队已写在 <code>Config/Local.xcconfig</code></li>
+		<li>商店文案、截图（带说明文字）、图标、Play 特色图都在 <code>store/</code> 下</li>
+		<li>核心、网页、iOS、Android 的测试和保护检查在本地全部通过</li>
+		<li>版本 0.2.0：四处版本号一致，CHANGELOG 已有 <code>[0.2.0] - 2026-10-30</code>；构建号保持 1（从未上传过）</li>
+		<li>airkeys.app 已部署新版（英文和中文）</li>
+	</ul>
+
+	<h2>1. 账户和合同 <small>最容易卡住，先做</small></h2>
+	<p class="lead">这些需要人工审核或银行验证，可能要几天，越早开始越好。</p>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="acct-org"><div>
+			<div class="t">两个开发者账户都以 MONDAY LABS LTD 的组织身份注册</div>
+			<div class="d">各需一个 D-U-N-S 编号。Apple 只接受组织发布加密货币钱包（审核指南 3.1.5(b)）。Google 的组织账户不需要个人账户那种“12 人、14 天”的封闭测试。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="apple-paid"><div>
+			<div class="t">Apple：付费 App 协议（Paid Apps Agreement）状态为“有效”</div>
+			<div class="d">App Store Connect → 协议、税务和银行业务：签协议、填银行账户和税务表。未生效时付费 App 无法销售。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="apple-dsa"><div>
+			<div class="t">Apple：声明欧盟交易商（trader）身份</div>
+			<div class="d">欧盟《数字服务法》要求。付费 App 属于交易商，地址、电话、邮箱会公开显示在欧盟商店。不声明则不会在欧盟上架。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-pay"><div>
+			<div class="t">Google：付款资料（payments profile）已验证</div>
+			<div class="d">发布付费应用必需。Play Console → 设置 → 付款资料。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>2. 审核材料</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="review-phrase"><div>
+			<div class="t">一套只给审核用的助记词，账户 #0 有少量 Sepolia ETH</div>
+			<div class="d">用水龙头领测试币。填进 <a href="review-notes.md">review-notes.md</a> 的 <code>&lt;REVIEW PHRASE&gt;</code>，只粘贴到商店后台，不要提交进仓库。绝不能用装有真实资产的助记词。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="review-video"><div>
+			<div class="t">录一段完整流程的屏幕录像</div>
+			<div class="d">断网 → 输入助记词 → Connect → 网页扫码 → 发起转账 → 手机扫码、按住签名 → 网页扫回复并广播。审核员手边未必有带摄像头的电脑。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>3. 推送</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="push"><div>
+			<div class="t">推送 main，等 CI 通过</div>
+			<div class="d">本地还有没推送的提交，用 <code>git status -sb</code> 查看。新加的 iOS 测试步骤和 Android 模拟器 workflow 还没在 GitHub 上跑过，第一次可能要修。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>4. Google Play</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="play-key"><div>
+			<div class="t">生成上传密钥，离线备份<span class="tag">还没配置</span></div>
+			<div class="d">
+<pre>keytool -genkeypair -keystore airkeys-upload.jks -alias upload \
+  -keyalg RSA -keysize 4096 -validity 10000</pre>
+				<p>在 <code>~/.gradle/gradle.properties</code> 写入 <code>airkeysKeystore</code>、<code>airkeysKeystorePassword</code>、<code>airkeysKeyAlias</code>、<code>airkeysKeyPassword</code>。密钥和密码另存一份离线备份。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-aab"><div>
+			<div class="t">从干净的检出构建 AAB</div>
+			<div class="d">
+<pre>cd app-android/Airkeys && ./gradlew :app:bundleRelease</pre>
+				<p>产物：<code>app/build/outputs/bundle/release/app-release.aab</code></p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-create"><div>
+			<div class="t">创建应用：Airkeys，默认语言 en-US，类型“应用”，<b>付费</b></div>
+			<div class="d">一开始就选付费：Play 上以免费发布过的应用不能再改成付费。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-upload"><div>
+			<div class="t">启用 Play 应用签名，把 AAB 上传到正式版（Production）</div>
+			<div class="d">“新版本说明”取 CHANGELOG 里面向用户的条目，结尾加上：关闭钱包 → 联网 → 更新 → 断网后再打开钱包。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-listing"><div>
+			<div class="t">商品详情：英文和简体中文</div>
+			<div class="d">文字：<a href="google-play/listing-en-US.md">listing-en-US.md</a>、<a href="google-play/listing-zh-CN.md">listing-zh-CN.md</a>。图标 <code>google-play/icon-512.png</code>，特色图 <code>google-play/feature-graphic-{en,zh}.png</code>，截图 <code>google-play/framed/{en,zh}/</code>。类别：财务。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-content"><div>
+			<div class="t">应用内容（App content）各项</div>
+			<div class="d">隐私政策 <code>https://airkeys.app/privacy/</code> · 广告：无 · 应用访问权限：粘贴 <a href="review-notes.md">review-notes.md</a> · 内容分级（IARC）：工具类，全部“否” · 目标受众：18 岁以上 · 数据安全：不收集、不分享 · 金融功能：加密货币 → 非托管钱包 · 广告 ID：不使用 · 新闻、政府、健康：否。逐条依据见 <a href="privacy-and-compliance.md">privacy-and-compliance.md</a>。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-price"><div>
+			<div class="t">定价 US$29.99，国家：除中国外全部</div>
+			<div class="d">其他币种接受 Google 自动换算的价格。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="play-submit"><div>
+			<div class="t">发送审核，选择“审核通过后手动发布”</div>
+			<div class="d">Play Console → 发布概览 → 托管式发布（Managed publishing）。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>5. App Store</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="ios-build"><div>
+			<div class="t">构建并上传</div>
+			<div class="d">
+<pre>core/scripts/build-ios.sh
+cd app-ios && xcodegen</pre>
+				<p>Xcode → Product → Archive（Release）→ Organizer 上传。Bundle ID 保持 <code>app.airkeys</code>。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="ios-listing"><div>
+			<div class="t">新建 App，填写商品页：英文和简体中文</div>
+			<div class="d">名称、副标题、宣传文本、关键词、描述、网址：<a href="app-store/listing-en.md">listing-en.md</a>、<a href="app-store/listing-zh-Hans.md">listing-zh-Hans.md</a>。截图用 6.9 英寸的 <code>app-store/framed/{en,zh}/</code>。类别：财务（次要：工具）。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="ios-privacy"><div>
+			<div class="t">App 隐私：“不收集数据”；年龄分级：按新版问卷全部选“无”</div>
+			<div class="d">Apple 给财务类调高分级时照单接受。依据见 <a href="privacy-and-compliance.md">privacy-and-compliance.md</a>。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="ios-price"><div>
+			<div class="t">价格 US$29.99；地区：除中国大陆外全部</div>
+			<div class="d">在“价格与销售范围”里关掉 Mac（为 iPhone 设计）和 Apple Vision Pro。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="ios-review"><div>
+			<div class="t">审核信息：备注、录像、联系人</div>
+			<div class="d">粘贴 <a href="review-notes.md">review-notes.md</a>（已替换审核助记词），附上录像，不需要登录账号。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="ios-submit"><div>
+			<div class="t">选中构建版本，提交审核，选择“手动发布此版本”</div>
+			<div class="d">出口合规会按 Info.plist 自动回答，不用再填。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>6. 两边都上传之后</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="tag"><div>
+			<div class="t">打标签并推送</div>
+			<div class="d">
+<pre>git tag -a v0.2.0 -m v0.2.0 && git push origin v0.2.0</pre>
+				<p>会自动生成 GitHub Release，附带浏览器扩展。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="sha"><div>
+			<div class="t">把 Play 应用签名证书的 SHA-256 写进主 README</div>
+			<div class="d">Play Console → 测试和发布 → 应用完整性。别人拿到 APK 时可以对照。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>7. 审核通过之后</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="release"><div>
+			<div class="t">两边同时点“发布”</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="site-links"><div>
+			<div class="t">网站换成商店链接，重新部署</div>
+			<div class="d">在 <code>app-web/airkeys.app/src/lib/site/site.ts</code> 填 <code>stores.googlePlay</code> 和 <code>stores.appStore</code>，网站就会从“即将上线”换成商店链接。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="smoke"><div>
+			<div class="t">用真机从商店安装，按审核备注走一遍</div>
+			<div class="d">断网 → 测试助记词 → 地址 → Connect → 签一笔 Sepolia 转账。</div>
+		</div></label></li>
+	</ol>
+
+	<footer>详细步骤：<a href="README.md">store/README.md</a> · 合规答案：<a href="privacy-and-compliance.md">privacy-and-compliance.md</a></footer>
+</main>
+<script>
+	const KEY = 'airkeys-launch-checklist';
+	const boxes = [...document.querySelectorAll('ol.items input[type=checkbox]')];
+	let saved = {};
+	try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
+	function render() {
+		const done = boxes.filter((b) => b.checked).length;
+		document.getElementById('count').textContent = `${done} / ${boxes.length}`;
+		document.getElementById('fill').style.width = `${(100 * done) / boxes.length}%`;
+		boxes.forEach((b) => b.closest('li').classList.toggle('checked', b.checked));
+	}
+	boxes.forEach((b) => {
+		b.checked = !!saved[b.dataset.id];
+		b.addEventListener('change', () => {
+			saved[b.dataset.id] = b.checked;
+			try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
+			render();
+		});
+	});
+	document.getElementById('reset').addEventListener('click', () => {
+		if (!confirm('清空全部勾选？')) return;
+		saved = {};
+		boxes.forEach((b) => (b.checked = false));
+		try { localStorage.removeItem(KEY); } catch {}
+		render();
+	});
+	render();
+</script>
+</body>
+</html>

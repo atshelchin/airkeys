@@ -9,7 +9,7 @@ members = ["wallet", "app", "bindgen"]
 default-members = ["wallet", "app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 # crux_core 0.20 needs 1.90; the toolchain the apps are built with is pinned in rust-toolchain.toml

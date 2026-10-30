@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "airkeys-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "airkeys-wallet",
  "crux_core",
@@ -25,14 +25,14 @@ dependencies = [
 
 [[package]]
 name = "airkeys-bindgen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "airkeys-wallet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bech32",
  "bs58",
