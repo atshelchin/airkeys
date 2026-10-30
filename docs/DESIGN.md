@@ -270,6 +270,26 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | Many accounts against public endpoints | Measured, not a test: 200 addresses in 72 s with 125 requests on the default endpoints, every account resolved (most of the time is Arbitrum's public node answering 429) |
 | Speed on a phone | Xiaomi Snapdragon 870: open a wallet 2.7 ms, an address about 0.19 ms (all 200 for Connect: about 40 ms), check a 16-transaction request 3.3 ms, sign it 3.3 ms; scan a 1280×960 camera frame 2.3–13.5 ms. Measured with four networks, before two were dropped; the work per address and request is unchanged |
 
+### The protections airkeys.app names
+
+The core's tests and the Android package checks run in CI on every change; the iOS tests and
+storage check, and the Android checks on an emulator, run on pull requests that touch the apps
+or the core.
+
+| Protection | What is checked | Where |
+|---|---|---|
+| Enforced air gap | With any radio on, still active or unknown: Begin and Scan do nothing; with a review open, Sign, Connect, the accounts, Scan and Account do nothing, the camera and keep-awake are off, no code is drawn; offline again, the review is back unsigned | `protection_enforced_air_gap` in `core/app/tests/flows.rs`. How each phone reads its radios was checked by hand (above) |
+| Nothing stored | Close leaves nothing: every action lands on Welcome, the phrase field is empty, a new core starts on Welcome. Android: no INTERNET permission, backups off, and after typing the test phrase no file in the app's data holds it. iOS: the same file search after the UI tests | `protection_nothing_stored`; `app-android/scripts/check-protections.sh`; `app-ios/scripts/check-storage.sh` |
+| Clear signing | Sign does nothing outside a review; the review shows each recipient, amount, the transfer to an own account and the fee cap; the signed JSON is what the wallet library signs for the same request | `protection_clear_signing` |
+| Transfers only | Requests with `data`, `input` or `value`, and message, typed-data, approval and PSBT requests, are refused; an ERC-20 transaction is `transfer` (`a9059cbb`) with the recipient and amount asked, never `approve` | `protection_transfers_only`; `only_transfers_can_be_asked` in `core/wallet/src/protections.rs` |
+| Readable codes | The code read by a camera is the JSON on screen; an account is exactly address, index and network; no public key (compressed or not), private key, seed, phrase word or extended key in 100 accounts on each network; no private key, and no public key of an account that did not sign, in a signed reply | `protection_readable_codes`; `an_accounts_code_carries_no_key_public_or_private`, `a_signed_reply_carries_no_private_key` |
+| Private screens | The core marks the phrase, SeedQR and passphrase screens private, and no others. Android: those screens capture black (FLAG_SECURE) where Welcome and Home do not; the phrase field asks keyboards not to learn (`IME_FLAG_NO_PERSONALIZED_LEARNING`). iOS: third-party keyboards are refused; the phrase field has no autocorrect, spell check or predictions; the cover is shown when the app is not active, and over a private screen while the screen is recorded or mirrored | `protection_private_screens`; `check-protections.sh`; `app-ios/AirkeysTests/ProtectionTests.swift` |
+
+Not checked by these: iOS screenshots, which no app can block; the iOS cover in a real
+recording (its rule is tested, not the system's capture); whether a keyboard honours Android's
+request not to learn; memory after the wallet is closed (the core wipes its copies of the
+phrase, but nothing reads the process's memory to prove it).
+
 ## Limits
 
 - Cameras are tested on few devices, listed above. Try your own phone and computer before

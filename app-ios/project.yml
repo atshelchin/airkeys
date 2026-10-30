@@ -59,6 +59,20 @@ targets:
         PRODUCT_NAME: Airkeys
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
+  AirkeysTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AirkeysTests
+    dependencies:
+      - target: Airkeys
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(AIRKEYS_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Airkeys.app/Airkeys
+        BUNDLE_LOADER: $(TEST_HOST)
   AirkeysUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -78,6 +92,7 @@ schemes:
         Airkeys: all
     test:
       targets:
+        - AirkeysTests
         - AirkeysUITests
     run:
       config: Debug

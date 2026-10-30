@@ -121,8 +121,8 @@ class Shell(private val activity: MainActivity) {
         window.attributes = window.attributes.apply {
             screenBrightness = if (awake) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
-        // debug builds keep screenshots possible for automated UI checks
-        if (BuildConfig.TEST_HOOKS) return
+        // debug builds too: the store screenshots never show a phrase, and the check of this
+        // protection (scripts/check-protections.sh) runs on a debug build
         val secure = WindowManager.LayoutParams.FLAG_SECURE
         if (private) window.addFlags(secure) else window.clearFlags(secure)
     }

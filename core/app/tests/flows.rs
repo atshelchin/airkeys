@@ -907,3 +907,169 @@ fn every_wallet_refusal_has_a_chinese_sentence() {
     }
     assert!(errors.len() >= 70, "{} refusals", errors.len());
 }
+
+// ---------------------------------------------------------------- the protections airkeys.app names
+//
+// One test per protection on the landing page (app-web/airkeys.app/src/lib/site/content.ts,
+// "Protections"), named after it. What a code may carry and what may be signed are checked in
+// the wallet library too (core/wallet/src/protections.rs); what only a phone can show, by the
+// apps' own checks (app-android/scripts/check-protections.sh, the iOS ProtectionTests).
+
+/// Every radio state that is not plainly off, on each of the four radios in turn.
+fn radios_not_off() -> Vec<Action> {
+    let states = [RadioState::On, RadioState::Active, RadioState::Unknown];
+    (0..4)
+        .flat_map(|i| {
+            states.map(move |state| {
+                let r = |k| if k == i { state } else { OFF };
+                Action::Radios { wifi: r(0), bluetooth: r(1), cellular: r(2), network: r(3) }
+            })
+        })
+        .collect()
+}
+
+/// "Enforced air gap": while a network, Wi-Fi, mobile data or Bluetooth is seen on, nothing is
+/// shown, scanned or signed, wherever the person was.
+#[test]
+fn protection_enforced_air_gap() {
+    for radios in radios_not_off() {
+        // before a wallet is open: no phrase can be typed or scanned
+        let mut s = Shell::new();
+        s.act(radios.clone());
+        for a in [Action::Begin, Action::Scan] {
+            assert!(matches!(s.act(a), Screen::Offline { wallet_open: false, .. }), "{radios:?}");
+        }
+        assert!(!s.camera);
+
+        // a wallet open, a request on screen: it can be neither signed nor shown
+        let mut s = Shell::new();
+        s.open(PHRASE, "");
+        s.act(Action::Scan);
+        s.film(&evm_request());
+        assert!(matches!(s.view.screen, Screen::Review { .. }));
+        s.act(radios.clone());
+        for a in
+            [Action::Sign, Action::Connect, Action::ShowAccounts, Action::Scan, Action::Account { index: 3 }]
+        {
+            assert!(matches!(s.act(a), Screen::Offline { wallet_open: true, .. }), "{radios:?}");
+        }
+        assert!(!s.camera && !s.awake, "{radios:?}: camera and screen released");
+        assert!(s.core.code_frame(1080, 1800).is_none(), "{radios:?}: no code drawn");
+        assert!(s.core.scan(camera_frame(&[0], 1, 1)).is_none(), "{radios:?}: no frame read");
+        // offline again: the same request, still unsigned
+        s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
+        assert!(matches!(s.view.screen, Screen::Review { .. }), "{radios:?}: {:?}", s.view.screen);
+    }
+}
+
+/// "Nothing stored": the phrase is in memory only. Closing forgets it, and a core started
+/// again (the app relaunched) knows no wallet.
+#[test]
+fn protection_nothing_stored() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    assert_eq!(s.act(Action::Close), &Screen::Welcome);
+    for a in [Action::Connect, Action::ShowAccounts, Action::Sign, Action::Account { index: 1 }] {
+        assert_eq!(s.act(a), &Screen::Welcome, "nothing of the wallet is left");
+    }
+    let Screen::Import { phrase } = s.act(Action::Begin).clone() else { panic!() };
+    assert!(phrase.text.is_empty(), "the phrase field starts empty");
+    // a new core, as after the app is relaunched
+    assert_eq!(Shell::new().view.screen, Screen::Welcome);
+}
+
+/// "Clear signing": nothing is signed before the review, and what is signed is what the
+/// review shows, built by the phone from the request's fields.
+#[test]
+fn protection_clear_signing() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    assert!(matches!(s.act(Action::Sign), Screen::Home { .. }), "no review, no signature");
+    s.act(Action::Scan);
+    s.film(&evm_request());
+    let Screen::Review { review } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    // every transfer of the request, its recipient and amount, and the most it can cost
+    let t = &review.transfers;
+    assert_eq!(t.len(), 2);
+    assert_eq!(
+        (t[0].to.as_str(), t[0].amount.as_str(), t[0].asset.as_str()),
+        ("0x000000000000000000000000000000000000dEaD", "25", "USDC")
+    );
+    assert_eq!((t[1].amount.as_str(), t[1].own_index), ("0.3", Some(1)));
+    assert_eq!(review.fee, "≤ 0.000222 ETH");
+    assert!(s.core.code_frame(1080, 1800).is_none(), "nothing leaves the phone while reviewing");
+    // signing it gives what the wallet library signs for that same request, and nothing else
+    let Screen::Code { json, .. } = s.act(Action::Sign).clone() else { panic!("{:?}", s.view.screen) };
+    let Message::Sign(r) = Message::parse(evm_request().as_bytes()).unwrap() else { panic!() };
+    let w = wallet(PHRASE, "");
+    let direct = airkeys_wallet::review(&r, &w).unwrap().sign(&w).unwrap();
+    assert_eq!(Message::parse(json.as_bytes()).unwrap(), Message::Signed(direct));
+}
+
+/// "Transfers only": a request with anything but transfers in it is refused on the phone.
+#[test]
+fn protection_transfers_only() {
+    for request in [
+        evm_request().replace(r#""nonce":4,"#, r#""data":"0x095ea7b3","nonce":4,"#),
+        r#"{"airkeys":1,"type":"signMessage","id":"x","message":"hello"}"#.to_string(),
+        r#"{"airkeys":1,"type":"signTypedData","id":"x"}"#.to_string(),
+    ] {
+        let mut s = Shell::new();
+        s.open(PHRASE, "");
+        s.act(Action::Scan);
+        s.film(&request);
+        assert!(matches!(s.view.screen, Screen::Refused { .. }), "{request}: {:?}", s.view.screen);
+    }
+}
+
+/// "Readable codes": a code carries exactly the JSON the phone shows beside it; an accounts
+/// code holds network, number and address, and nothing else.
+#[test]
+fn protection_readable_codes() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    s.act(Action::Connect);
+    let Screen::Code { json, message, .. } = s.act(Action::ShowAccounts).clone() else { panic!() };
+    assert_eq!(s.read_code(), json, "the camera reads exactly the JSON on screen");
+    let shown: String = message.iter().flat_map(|l| l.pieces.iter().map(|p| p.text.as_str())).collect();
+    let compact = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    assert_eq!(compact(&shown), compact(&json), "the laid-out message is that JSON");
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    for a in v["accounts"].as_array().unwrap() {
+        let mut keys: Vec<_> = a.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        assert_eq!(keys, ["address", "index", "network"], "{a}");
+    }
+}
+
+/// "Private screens": the phrase screens ask the platform to hide them (screenshots,
+/// recordings, the app switcher), and no other screen does.
+#[test]
+fn protection_private_screens() {
+    let mut s = Shell::new();
+    assert!(!s.private, "the welcome screen");
+    s.act(Action::Begin);
+    assert!(s.private, "typing the phrase");
+    s.act(Action::Back);
+    assert!(!s.private);
+    s.act(Action::Scan);
+    assert!(s.private, "scanning a SeedQR");
+    s.act(Action::Back);
+    s.open(PHRASE, "");
+    assert!(!s.private, "the home screen shows addresses only");
+    let mut s = Shell::new();
+    s.act(Action::Begin);
+    s.act(Action::PhraseInput { text: PHRASE.into() });
+    s.act(Action::PhraseDone);
+    assert!(s.private, "the passphrase");
+    // the phone going online does not uncover the phrase
+    s.act(Action::Radios { wifi: RadioState::On, bluetooth: OFF, cellular: OFF, network: OFF });
+    assert!(s.private, "still hidden while the offline screen is up");
+    s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
+    s.act(Action::Open);
+    assert!(!s.private, "the wallet open: nothing to hide");
+    for a in [Action::Connect, Action::ShowAccounts] {
+        s.act(a);
+        assert!(!s.private, "{:?}", s.view.screen);
+    }
+}

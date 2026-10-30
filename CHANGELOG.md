@@ -31,6 +31,14 @@ message changes.
   its address as §3 writes it; the phone names it as change back to this account. Any other
   spelling of the payer is still refused, and EVM transfers to the payer too. Phones before
   this refuse such a request; the message format is unchanged.
+- Regression tests for each protection airkeys.app names, mapped in [docs/DESIGN.md](docs/DESIGN.md#the-protections-airkeysapp-names):
+  the core's flows (`protection_*`) and wallet (no public or private key in an accounts code,
+  no private key in a signed reply, transfers only); on iOS, unit tests of the keyboard refusal,
+  the phrase field and the cover, and a search of the app's data for the phrase after the UI
+  tests; on Android, `scripts/check-protections.sh` (no INTERNET permission, backups off, the
+  private screens capture black, the keyboard flag, no file holding the phrase). CI runs the
+  core's tests and the Android package checks; new workflows run the iOS tests and the Android
+  checks on an emulator.
 
 ### Changed
 
@@ -42,6 +50,11 @@ message changes.
 - Home groups moves worth less than one unit of the currency; an account lists its assets by
   chain, most valuable first; Settings folds the other mode's networks away; on a computer the
   code fits the window with its buttons.
+- Android debug builds block screenshots of the private screens too, as release builds do.
+- airkeys.app: shorter; the protections say what their tests check; a table of who can do
+  what, with your computer, your phone, a quantum computer, malware or your phrase.
+- The phones' welcome says what crosses the gap: the web app gets addresses only, and an
+  account's public key leaves the phone only in a transaction that account signs.
 
 ## [0.1.0] - 2026-10-27
 

@@ -14,6 +14,8 @@ pub mod bitcoin;
 pub mod evm;
 mod hash;
 pub mod keys;
+#[cfg(test)]
+mod protections;
 pub mod protocol;
 pub mod registry;
 pub mod review;

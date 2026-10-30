@@ -14,7 +14,7 @@ struct AirkeysApp: App {
                 RootView(shell: shell)
                 // the app switcher's snapshot, and screen recording while a phrase shows,
                 // see the mark instead of the wallet (which stays open in the background)
-                if phase != .active || (shell.privateScreen && captured) {
+                if Cover.shown(active: phase == .active, privateScreen: shell.privateScreen, captured: captured) {
                     Ink.bg.ignoresSafeArea()
                     Mark(size: 84)
                 }
@@ -29,6 +29,14 @@ struct AirkeysApp: App {
                 shell.followSystemLanguage()
             }
         }
+    }
+}
+
+/// When the mark covers the app: in the app switcher's snapshot (the scene not active), and
+/// while the screen is recorded or mirrored with a phrase on it.
+enum Cover {
+    static func shown(active: Bool, privateScreen: Bool, captured: Bool) -> Bool {
+        !active || (privateScreen && captured)
     }
 }
 

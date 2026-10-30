@@ -21,13 +21,9 @@ struct PhraseEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(rewrite: rewrite) }
 
-    func makeUIView(context: Context) -> UITextView {
-        let v = UITextView()
-        v.delegate = context.coordinator
-        v.backgroundColor = .clear
-        v.textColor = UIColor(Ink.text)
-        v.tintColor = UIColor(Ink.lamp)
-        v.font = .monospacedSystemFont(ofSize: 17, weight: .regular)
+    /// What the keyboard may do with the phrase: no corrections, suggestions or predictions,
+    /// nothing completed or offered from what it has seen typed before.
+    static func keepPrivate(_ v: UITextView) {
         v.autocorrectionType = .no
         v.autocapitalizationType = .none
         v.spellCheckingType = .no
@@ -37,6 +33,16 @@ struct PhraseEditor: UIViewRepresentable {
         v.inlinePredictionType = .no
         v.keyboardType = .asciiCapable
         v.textContentType = .oneTimeCode
+    }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.delegate = context.coordinator
+        v.backgroundColor = .clear
+        v.textColor = UIColor(Ink.text)
+        v.tintColor = UIColor(Ink.lamp)
+        v.font = .monospacedSystemFont(ofSize: 17, weight: .regular)
+        Self.keepPrivate(v)
         v.isScrollEnabled = false
         v.textContainerInset = .zero
         v.textContainer.lineFragmentPadding = 0

@@ -103,3 +103,5 @@ jobs:
       - name: Build (the core for every ABI, then the app) and lint
         working-directory: app-android/Airkeys
         run: ./gradlew :app:assembleDebug :app:lintDebug
+      - name: The package's protections (no INTERNET permission, no backup)
+        run: app-android/scripts/check-protections.sh --package

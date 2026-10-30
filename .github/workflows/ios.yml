@@ -28,3 +28,18 @@ jobs:
           xcodegen
           xcodebuild -project Airkeys.xcodeproj -scheme Airkeys \
             -destination 'generic/platform=iOS Simulator' build-for-testing CODE_SIGNING_ALLOWED=NO
+      - name: The tests, on a simulator (the protections and the flows)
+        working-directory: app-ios
+        run: |
+          # an iPhone on the newest iOS the runner has: the UI tests pass on iOS 26; on 17.5 two fail
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          runtimes = [(tuple(map(int, re.search(r"iOS-([\d-]+)$", k).group(1).split("-"))), v)
+                      for k, v in json.load(sys.stdin)["devices"].items() if "iOS-" in k]
+          print(next(d["udid"] for d in max(runtimes, key=lambda r: r[0])[1] if d["name"].startswith("iPhone")))')
+          echo "AIRKEYS_SIM=$udid" >> "$GITHUB_ENV"
+          xcodebuild -project Airkeys.xcodeproj -scheme Airkeys \
+            -destination "id=$udid" test-without-building CODE_SIGNING_ALLOWED=NO
+      - name: Nothing stored (after the flows typed a phrase)
+        working-directory: app-ios
+        run: scripts/check-storage.sh "$AIRKEYS_SIM"

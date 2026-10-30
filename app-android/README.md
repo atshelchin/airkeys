@@ -43,9 +43,8 @@ to audit.
 
 ## Testing
 
-**Debug builds are for testing only**: they accept injected messages and, unlike release
-builds, allow screenshots of the phrase and passphrase. Never open a wallet that holds funds in
-one.
+**Debug builds are for testing only**: they accept injected messages. Never open a wallet that
+holds funds in one.
 
 A debug build takes a message as if scanned, so flows run without a camera:
 
