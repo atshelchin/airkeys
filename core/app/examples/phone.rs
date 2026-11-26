@@ -1,9 +1,14 @@
 //! The phone app without a phone: drives the real `AirkeysCore` — open a wallet, show its
-//! accounts or sign a request — and films the code it shows into a camera video (.y4m) that
-//! Chrome can use as its webcam (`--use-file-for-fake-video-capture`). Prints the code's JSON.
+//! accounts, sign a request or answer a SignThis page's passkey request — and films the code it
+//! shows into a camera video (.y4m) that Chrome can use as its webcam
+//! (`--use-file-for-fake-video-capture`). Prints the code's JSON; for a passkey, first the line
+//! the phone shows to compare (on stderr).
 //!
 //!   AIRKEYS_PHRASE="…" cargo run --release -p airkeys-app --example phone -- accounts out.y4m
 //!   AIRKEYS_PHRASE="…" cargo run --release -p airkeys-app --example phone -- sign request.json out.y4m
+//!   AIRKEYS_PHRASE="…" cargo run --release -p airkeys-app --example phone -- passkey request.json [nickname] out.y4m
+//!
+//! A passkey's nickname is typed into every field the screen shows (twice to create one).
 //!
 //! Test phrases only: never one that holds funds.
 use airkeys::ops::{Action, RadioState};
@@ -20,7 +25,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (Ok(phrase), Some(_)) = (std::env::var("AIRKEYS_PHRASE"), args.last()) else {
         eprintln!(
-            "usage: AIRKEYS_PHRASE=\"<test phrase>\" phone accounts out.y4m | phone sign request.json out.y4m"
+            "usage: AIRKEYS_PHRASE=\"<test phrase>\" phone accounts out.y4m | phone sign request.json out.y4m | phone passkey request.json [nickname] out.y4m"
         );
         std::process::exit(2);
     };
@@ -50,7 +55,25 @@ fn main() {
                 other => other,
             }
         }
-        _ => panic!("accounts | sign <request.json>"),
+        "passkey" => {
+            core.dispatch(Action::Scan);
+            let request = std::fs::read(&args[1]).expect("a request file");
+            let Screen::Passkey { passkey } = core.deliver(request).view.screen else {
+                eprintln!("the phone shows no passkey request: {:?}", core.view().screen);
+                std::process::exit(2);
+            };
+            let nickname = if args.len() > 3 { args[2].clone() } else { String::new() };
+            for f in &passkey.fields {
+                core.dispatch(Action::NicknameInput { again: f.again, text: nickname.clone() });
+            }
+            let Screen::Passkey { passkey } = core.view().screen else { unreachable!() };
+            eprintln!("{}", passkey.compare);
+            for line in passkey.warnings.iter().chain(passkey.problem.iter()) {
+                eprintln!("  {line}");
+            }
+            core.dispatch(Action::Sign).view.screen
+        }
+        _ => panic!("accounts | sign <request.json> | passkey <request.json> [nickname]"),
     };
     let Screen::Code { json, .. } = screen else {
         eprintln!("the phone shows no code: {screen:?}");

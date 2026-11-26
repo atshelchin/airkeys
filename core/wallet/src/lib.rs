@@ -1,6 +1,7 @@
 //! What an Airkeys wallet computes: recovery phrases, hardened key derivation, addresses, and
-//! transfer transactions for Bitcoin and EVM chains — plus the wire protocol that carries
-//! them between the offline phone and the online web app
+//! transfer transactions for Bitcoin and EVM chains; passkeys computed from the phrase for a
+//! SignThis page — plus the wire protocol that carries them between the offline phone and the
+//! online web app or page
 //! ([`docs/PROTOCOL.md`](https://github.com/mondaylabsltd/airkeys/blob/main/docs/PROTOCOL.md)).
 //!
 //! Pure functions only: no I/O, no clock, no randomness. Cryptographic primitives come from
@@ -14,6 +15,9 @@ pub mod bitcoin;
 pub mod evm;
 mod hash;
 pub mod keys;
+pub mod passkey;
+#[cfg(test)]
+mod passkey_vectors;
 #[cfg(test)]
 mod protections;
 pub mod protocol;

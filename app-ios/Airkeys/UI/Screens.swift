@@ -109,6 +109,8 @@ struct RootView: View {
             }
         case let .review(review):
             ReviewScreen(r: review, act: act)
+        case let .passkey(passkey):
+            PasskeyScreen(p: passkey, act: act)
         case let .refused(title, message):
             Page(onBack: { act(.back) }) {
                 VStack(spacing: 14) {
@@ -198,8 +200,8 @@ private struct Welcome: View {
                 "网页助手只拿到地址。账户的公钥只会随它签好的交易离开这台手机。"
             ))
             Feature(symbol: "eye", title: tr("Clear signing", "明文签名"), text: tr(
-                "Airkeys signs transfers only, after showing every recipient, amount and fee.",
-                "Airkeys 只签转账，并先显示每个收款方、金额和手续费。"
+                "Airkeys signs a transfer only after showing every recipient, amount and fee.",
+                "Airkeys 签每笔转账前，都先显示每个收款方、金额和手续费。"
             ))
             Text(version).font(.akSmall).foregroundStyle(Ink.faint)
         } actions: {

@@ -203,9 +203,9 @@ impl Seed {
 }
 
 /// A private key and its chain code.
-struct Node {
-    key: [u8; 32],
-    chain: [u8; 32],
+pub(crate) struct Node {
+    pub(crate) key: [u8; 32],
+    pub(crate) chain: [u8; 32],
 }
 
 impl Drop for Node {
@@ -215,7 +215,7 @@ impl Drop for Node {
     }
 }
 
-fn hmac512(key: &[u8], parts: &[&[u8]]) -> Zeroizing<[u8; 64]> {
+pub(crate) fn hmac512(key: &[u8], parts: &[&[u8]]) -> Zeroizing<[u8; 64]> {
     let mut mac = Hmac::<Sha512>::new_from_slice(key).expect("HMAC takes any key length");
     for p in parts {
         mac.update(p);
@@ -223,7 +223,7 @@ fn hmac512(key: &[u8], parts: &[&[u8]]) -> Zeroizing<[u8; 64]> {
     Zeroizing::new(mac.finalize().into_bytes().into())
 }
 
-fn split(i: &[u8; 64]) -> Node {
+pub(crate) fn split(i: &[u8; 64]) -> Node {
     Node { key: i[..32].try_into().unwrap(), chain: i[32..].try_into().unwrap() }
 }
 
@@ -281,17 +281,27 @@ fn parent_path(network: Network) -> &'static [u32] {
     }
 }
 
-/// An unlocked wallet: the nodes above the account index of each network. The seed itself
-/// is not kept.
+/// An unlocked wallet: the nodes above the account index of each network, and the node above
+/// every passkey (SLIP-10 on P-256, [`crate::passkey`]). The seed itself is not kept.
 pub struct Wallet {
     parents: [Node; 2],
+    passkeys: Node,
 }
 
 impl Wallet {
-    /// Opens the wallet of `seed`: derives the hardened parent of every network's accounts.
+    /// Opens the wallet of `seed`: derives the hardened parent of every network's accounts, and
+    /// of the passkeys.
     pub fn new(seed: &Seed) -> Result<Wallet> {
         let [a, b] = Network::ALL;
-        Ok(Wallet { parents: [derive(seed, parent_path(a))?, derive(seed, parent_path(b))?] })
+        Ok(Wallet {
+            parents: [derive(seed, parent_path(a))?, derive(seed, parent_path(b))?],
+            passkeys: crate::passkey::parent(seed.as_bytes()),
+        })
+    }
+
+    /// The node `m/65738275'/8075'/7'` on P-256 (SLIP-10 `nist256p1`), above every ES256 passkey.
+    pub(crate) fn passkeys(&self) -> &Node {
+        &self.passkeys
     }
 
     /// The private key of account `index` on `network`.

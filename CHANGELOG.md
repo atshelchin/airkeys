@@ -7,6 +7,19 @@ message changes.
 
 ## [Unreleased]
 
+### Added
+
+- Passkey mode: to a SignThis signing page the phone is a security key (PROTOCOL §9, two new
+  message types in protocol version 1). Passkeys are computed from the phrase and a nickname
+  of 1–32 letters a–z and digits 0–9 (SLIP-10 on P-256, ES256) and never stored. The phone shows the site, the passkey's mark and
+  the start of the hash to compare with the page, and says that it signs what it cannot read.
+
+### Changed
+
+- The welcome screen says that Airkeys signs a transfer only after showing every recipient,
+  amount and fee (it no longer says it signs transfers only), and the request scanner names
+  SignThis pages too.
+
 ## [0.2.0] - 2026-10-30
 
 ### Added

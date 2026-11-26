@@ -123,10 +123,12 @@ pub enum Action {
     Scan,
     /// The camera could not start; the message says why.
     CameraFailed { message: String },
-    /// The hold-to-sign button, held to the end.
+    /// The hold-to-sign button, held to the end (a request, or a passkey request).
     Sign,
     /// "Reject" on a request.
     Reject,
+    /// A passkey's nickname field after an edit: the first, or the second (`again`) on create.
+    NicknameInput { again: bool, text: String },
     /// Leave a code screen or a refusal.
     Done,
     /// The one-time message was seen.
@@ -161,6 +163,7 @@ impl std::fmt::Debug for Action {
             Action::CameraFailed { .. } => "CameraFailed",
             Action::Sign => "Sign",
             Action::Reject => "Reject",
+            Action::NicknameInput { .. } => "NicknameInput",
             Action::Done => "Done",
             Action::DismissToast => "DismissToast",
             Action::Language { .. } => "Language",

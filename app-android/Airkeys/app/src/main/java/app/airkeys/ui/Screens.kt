@@ -58,6 +58,7 @@ import androidx.compose.ui.text.withStyle
 import app.airkeys.core.AccountRow
 import app.airkeys.core.JsonKind
 import app.airkeys.core.JsonPiece
+import app.airkeys.core.PasskeyView
 import app.airkeys.core.Action
 import app.airkeys.core.CodeFrame
 import app.airkeys.core.WheelPage
@@ -181,6 +182,7 @@ private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int
                 }
             }
             is Screen.Review -> Review(s.review, act)
+            is Screen.Passkey -> PasskeyScreen(s.passkey, act)
             is Screen.Refused -> Page(onBack = { act(Action.Back) }, actions = { SecondaryButton(tr("Back", "返回"), { act(Action.Done) }) }) {
                 Center {
                     Icon(Icons.warning, null, tint = Ink.danger, modifier = Modifier.size(52.dp))
@@ -312,8 +314,8 @@ private fun Welcome(version: String, act: (Action) -> ViewModel) {
             Icons.eye,
             tr("Clear signing", "明文签名"),
             tr(
-                "Airkeys signs transfers only, after showing every recipient, amount and fee.",
-                "Airkeys 只签转账，并先显示每个收款方、金额和手续费。",
+                "Airkeys signs a transfer only after showing every recipient, amount and fee.",
+                "Airkeys 签每笔转账前，都先显示每个收款方、金额和手续费。",
             ),
         )
         Text(version, style = Type.small.copy(color = Ink.faint))
@@ -640,6 +642,44 @@ private fun Review(r: ReviewView, act: (Action) -> ViewModel) {
                 }
                 Text(tr("From", "付款地址"), style = Type.small)
                 Address(r.fromAddress, style = Type.mono.copy(fontSize = 13.sp))
+            }
+        }
+    }
+}
+
+/** A passkey request from a SignThis page: every word is the core's. */
+@Composable
+private fun PasskeyScreen(p: PasskeyView, act: (Action) -> ViewModel) {
+    Page(p.title, onBack = { act(Action.Reject) }, actions = {
+        if (p.canSign) HoldButton(p.holdLabel, { act(Action.Sign) }, warn = p.warnings.isNotEmpty())
+        else PrimaryButton(p.holdLabel, {}, enabled = false)
+        SecondaryButton(p.rejectLabel, { act(Action.Reject) })
+    }) {
+        Text(p.site, style = Type.title)
+        Notice(p.statement, Ink.warn, Icons.eye)
+        Card {
+            // the line the page shows too: compared character by character
+            Text(p.compare, style = Type.mono.copy(fontSize = 18.sp, lineHeight = 27.sp))
+            Text(p.compareHint, style = Type.small)
+        }
+        Text(p.hint, style = Type.dim)
+        for (f in p.fields) {
+            key(f.again) {
+                Label(f.label)
+                // the core's text back at once: A–Z typed become a–z
+                Field(
+                    f.text, {}, f.placeholder, error = p.problem != null,
+                    rewrite = { t -> (act(Action.NicknameInput(f.again, t)).screen as? Screen.Passkey)?.passkey?.fields?.firstOrNull { it.again == f.again }?.text ?: t },
+                )
+            }
+        }
+        p.problem?.let { Text(it, style = Type.small.copy(color = Ink.danger)) }
+        for (w in p.warnings) Notice(w, Ink.warn)
+        for (n in p.notices) Notice(n, Ink.dim, Icons.open)
+        Card {
+            for (d in p.details) {
+                Text(d.label, style = Type.small)
+                Text(d.value, style = Type.mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
             }
         }
     }

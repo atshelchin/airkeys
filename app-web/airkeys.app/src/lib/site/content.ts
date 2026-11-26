@@ -202,11 +202,11 @@ export const en: Content = {
 			},
 			{
 				title: 'Clear signing',
-				text: 'The phone builds every transaction from the request’s fields and shows each recipient, amount and fee before you hold to sign.'
+				text: 'For Bitcoin and EVM accounts, the phone builds every transaction from the request’s fields and shows each recipient, amount and fee before you hold to sign.'
 			},
 			{
 				title: 'Transfers only',
-				text: 'Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls.'
+				text: 'Bitcoin and EVM accounts sign Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls. Passkey mode is apart: as a security key for a SignThis page, the phone signs a hash it cannot read, with keys of their own.'
 			},
 			{
 				title: 'Readable codes',
@@ -328,7 +328,7 @@ export const en: Content = {
 		items: [
 			{
 				q: 'What exactly does the phone sign?',
-				a: 'Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls.'
+				a: 'With its Bitcoin and EVM accounts: Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls. In passkey mode it is a security key for a SignThis page: it signs a hash it cannot read, with keys no account uses, and that page shows what is signed.'
 			},
 			{
 				q: 'Who sees my addresses?',
@@ -472,11 +472,11 @@ export const zh: Content = {
 			},
 			{
 				title: '明文签名',
-				text: '手机根据请求的字段自己构造每笔交易，签名前显示每个收款方、金额和手续费，按住才签。'
+				text: '对比特币和 EVM 账户，手机根据请求的字段自己构造每笔交易，签名前显示每个收款方、金额和手续费，按住才签。'
 			},
 			{
 				title: '只签转账',
-				text: '比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。'
+				text: '比特币和 EVM 账户只签比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。通行密钥模式另当别论：手机作为 SignThis 页面的安全密钥，用独立的密钥签名它读不懂的哈希。'
 			},
 			{
 				title: '可读的动态码',
@@ -590,7 +590,7 @@ export const zh: Content = {
 		items: [
 			{
 				q: '手机到底签什么？',
-				a: '从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。'
+				a: '用比特币和 EVM 账户时：从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。在通行密钥模式下，它是 SignThis 页面的安全密钥：用不属于任何账户的密钥签名它读不懂的哈希，所签内容由那个页面显示。'
 			},
 			{
 				q: '谁能看到我的地址？',

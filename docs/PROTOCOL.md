@@ -5,12 +5,16 @@ How the offline Airkeys phone and the online Airkeys web app talk. Status: **v1,
 The phone holds the keys and never goes online. The web app knows the chains: it reads
 balances, builds transfer requests and broadcasts signed transactions. They exchange three
 kinds of JSON message over [Lumen Code](https://github.com/atshelchin/lumen-code), the
-screen-to-camera transfer: one device shows an animated code, the other films it.
+screen-to-camera transfer: one device shows an animated code, the other films it. With a
+SignThis signing page, the phone is also a passkey, in two more messages (§9).
 
 ```
 phone ── accounts ──► web        addresses only, never a public key
 phone ◄──── sign ──── web        transfers to sign, in readable fields
 phone ─── signed ───► web        raw transactions, ready to broadcast
+
+phone ◄──── passkey ──────── page   a hash to sign for a site (§9)
+phone ─── passkey-signed ──► page   the passkey's signature
 ```
 
 ## 1 · Why this protocol exists
@@ -23,7 +27,9 @@ has never spent are out of reach.
 Every mainstream way of connecting a cold wallet to a computer gives the computer more
 than addresses: Ledger's `getAddress` returns the public key, MetaMask asks Trezor for an
 xpub, Keystone syncs xpubs. Airkeys exposes **addresses and nothing else** until you decide
-to spend, and keeps the rest of your funds hidden when you do.
+to spend, and keeps the rest of your funds hidden when you do. The one other key it gives out
+is a passkey's public key, when you create that passkey for a SignThis page (§9.6); it reveals
+nothing about any account.
 
 ## 2 · Rules every message follows
 
@@ -120,7 +126,8 @@ One request spends from one account on one network:
 
 The phone **builds every byte it signs** from these fields. A request cannot carry raw
 transaction bytes, calldata, scripts or instructions, so the phone can sign only transfers.
-What the phone shows is what it signs.
+What the phone shows is what it signs. (A passkey request, §9, is the one exception: the
+phone signs a hash it cannot read, with a key of its own that no account uses.)
 
 ### 5.1 · Bitcoin
 
@@ -269,3 +276,121 @@ maximum fee.
 
 `"airkeys": 1` is the version. Receivers reject unknown fields (§2), so a new field, like
 any change an old receiver would misunderstand, needs a new version number.
+
+A new message type is not misunderstood: an older receiver refuses it as an unknown type. The
+passkey messages of §9 were added to version 1 that way; every message of §4–§6 is read and
+answered as before.
+
+## 9 · Passkeys — SignThis page ↔ phone
+
+To a SignThis signing page, Airkeys is a **security key**, like a YubiKey. The page is the
+WebAuthn client: it builds `clientDataJSON` and shows the person what is being signed. The
+phone holds the key, builds `authenticatorData` and signs `authenticatorData ‖ clientDataHash`.
+Lumen Code is the transport both ways.
+
+**The phone signs a hash it cannot read.** What is signed is decided and shown by the page; the
+phone keeps the key off the network and shows which site and which passkey sign. This is the
+exception to §5's rule: the safety of what is signed comes from the SignThis page the person is
+looking at, so that page must be a version they trust.
+
+### 9.1 · The key
+
+A passkey is computed, never stored: from the seed (§3) and a **nickname**, so the same phrase,
+passphrase and nickname always give the same key.
+
+- The nickname: 1–32 characters, each `a`–`z` or `0`–`9`. Nothing is normalised, trimmed or
+  mapped: any other character (a capital, a space, a hyphen, an accent, a look-alike from another
+  script, a control character) makes the text not a nickname, and it is refused. A nickname field
+  turns typed `A`–`Z` into `a`–`z`, and nothing else. So a nickname is spelled one way on every
+  keyboard and hides no character.
+- `h` = SHA-256 of the nickname's ASCII bytes.
+- Path: `m/65738275'/8075'/7'/a'/b'/c'/d'`, under SLIP-10 for the curve `nist256p1` (P-256),
+  every step hardened. `8075` is "PK"; `7` is the COSE algorithm −7 (ES256) without its sign;
+  `a b c d` are the first four 32-bit big-endian words of `h`, each with its top bit cleared.
+- **Credential id**: `0007 ‖ h[0..16]`, 18 bytes. It holds the whole path, so the phone computes
+  the key from the id alone.
+- **Mark**: `h[0..4]` in hex, the same for the same nickname. The page shows it too.
+
+| Nickname (test phrase) | Path | Credential id | Mark |
+|---|---|---|---|
+| `alice` | `m/65738275'/8075'/7'/735577801'/2131624111'/438289202'/262628265'` | `00072bd806c97f0e00af1a1fc3328fa763a9` | `2bd806c9` |
+
+The rpId is not part of the path: one nickname is one key on every site, and two sites given
+the same nickname can tell. ES256 is the only algorithm of version 1; another would get its own
+number in the path and in the credential id. The phone stores no nickname, no key and no list.
+
+### 9.2 · `passkey` — page → phone
+
+```json
+{ "airkeys": 1, "type": "passkey", "id": "aa85ea139f774c9c909ba27716dfa8fe", "method": "get",
+  "rpId": "example.com", "clientDataHash": "f86398f8…d049ef74",
+  "credentials": ["00072bd806c97f0e00af1a1fc3328fa763a9"] }
+
+{ "airkeys": 1, "type": "passkey", "id": "57a1cc4025e1527a40ab249344304872", "method": "create",
+  "rpId": "example.com", "clientDataHash": "68b1b11f…9214beee", "name": "Dev Alice", "algs": [-7] }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | As in §5; returned in the reply |
+| `method` | `get` (sign with a passkey) or `create` (make one) |
+| `rpId` | The site, as the page states it. 1–253 bytes |
+| `clientDataHash` | SHA-256 of the `clientDataJSON` the page built, 32 bytes |
+| `credentials` | `get` only, may be absent: 1–16 credential ids that may answer. Absent: any passkey |
+| `name` | `create` only, required: the name the requester suggests, any text of 1–64 bytes. It may not be a nickname; the key comes from what the person types |
+| `algs` | `create` only, required: 1–16 COSE algorithm numbers (32-bit), the requester's order |
+
+A field of the other method, a field set to `null` or an unknown field is refused.
+
+### 9.3 · `passkey-signed` — phone → page
+
+```json
+{ "airkeys": 1, "type": "passkey-signed", "id": "aa85ea139f774c9c909ba27716dfa8fe",
+  "credentialId": "00072bd806c97f0e00af1a1fc3328fa763a9",
+  "authenticatorData": "a379a6f6…0500000000", "signature": "304402200eeda9…f4392877" }
+```
+
+- `authenticatorData`: `SHA-256(rpId) ‖ flags ‖ 00000000`. Flags `05` (user present and
+  verified) for `get`. For `create`, `45`, followed by the new credential: a zero AAGUID (16
+  bytes), `0012`, the credential id, and the COSE key `{1: 2, 3: -7, -1: 1, -2: x, -3: y}` (77
+  bytes). The counter is always zero.
+- `signature`: ECDSA on P-256 over SHA-256 of `authenticatorData ‖ clientDataHash`; the nonce
+  by RFC 6979, then *s* replaced by *n* − *s* when it is the larger; DER. For `create` the new
+  key signs (self attestation).
+- `alg` (`-7`) and `publicKey` (SubjectPublicKeyInfo) for `create` only.
+
+The same request and nickname always give the same reply.
+
+### 9.4 · What the person does
+
+The phone shows `rpId · mark · the first 8 hex digits of clientDataHash` and says that it signs
+something it cannot read, trusting the page as a security key does. The page shows the site and
+the digits too, and the mark when it names one passkey.
+
+| The request | On the phone |
+|---|---|
+| Names one credential id | Nothing to type. Hold to sign |
+| Names none, or several | Type the nickname, shown in clear. With several, the phone refuses a nickname that gives none of them |
+| `create` | Type the nickname twice. Nothing is filled in. `name`, with `A`–`Z` turned into `a`–`z`, is compared with what is typed: the same, another valid nickname (the phone says both are valid and are different passkeys), or not a nickname at all (the phone says the site suggested a name that cannot be used as typed). The person chooses |
+
+A mistyped nickname gives another valid key. With no credential id named the phone cannot tell:
+the person recognises the mark, and the requester finds no account.
+
+### 9.5 · What the phone checks before it shows a request
+
+1. The JSON is valid under §2 and §9.2.
+2. `rpId` is a domain name: labels of lowercase ASCII letters, digits and hyphens, 1–63
+   characters, not starting or ending with a hyphen, the last not all digits (no IP address).
+3. `clientDataHash` is 32 bytes.
+4. `get`: every credential id is 18 bytes, none appears twice, and at least one names an
+   algorithm this phone has (ES256).
+5. `create`: `algs` contains −7.
+
+### 9.6 · What a passkey reveals
+
+A `create` reply gives the page that passkey's public key; that is what creating it means. The
+key is on a hardened path of its own under `8075'`: its public key, even its private key,
+reveals nothing about any other passkey or any account. A `get` reply carries no key. No reply
+carries anything of a Bitcoin or EVM account, and a P-256 key cannot sign their transactions.
+A passkey can still control value elsewhere (a smart account that accepts it as a signer); what
+it signs there is what the SignThis page showed.

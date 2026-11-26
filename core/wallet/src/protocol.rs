@@ -1,6 +1,7 @@
-//! The Airkeys wire protocol, version 1: the three messages and their exact JSON
+//! The Airkeys wire protocol, version 1: its messages and their exact JSON
 //! ([`docs/PROTOCOL.md`](https://github.com/mondaylabsltd/airkeys/blob/main/docs/PROTOCOL.md)). What a request means and whether the
-//! phone signs it is [`review()`](crate::review()).
+//! phone signs it is [`review()`](crate::review()), and for a passkey request
+//! [`passkey::review`](crate::passkey::review).
 
 use crate::amount::Amount;
 use crate::{Network, Result, bail, shown};
@@ -156,14 +157,126 @@ pub struct Signed {
     pub accounts: Vec<Account>,
 }
 
+// ---------------------------------------------------------------- passkeys
+
+/// The most credential ids a `passkey` request names, and the most algorithms it lists
+/// (PROTOCOL §9.2, as SignThis limits them).
+pub const MAX_PASSKEY_LIST: usize = 16;
+/// The longest name a `create` request may suggest, in UTF-8 bytes (any text: a suggestion).
+pub const MAX_PASSKEY_NAME: usize = 64;
+
+/// What a `passkey` request asks for, as WebAuthn names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Method {
+    /// Make a passkey: its public key goes back.
+    Create,
+    /// Sign with a passkey.
+    Get,
+}
+
+/// A `passkey` request, page → phone (PROTOCOL §9.2): sign `clientDataHash` for `rpId`. Byte
+/// fields are hex as written, checked by [`passkey::review`](crate::passkey::review).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PasskeyRequest {
+    pub id: String,
+    pub method: Method,
+    pub rp_id: String,
+    pub client_data_hash: String,
+    /// `get` only: the credential ids that may answer; absent, any passkey may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<Vec<String>>,
+    /// `create` only: the name the requester suggests, any text; it may not be a nickname.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `create` only: the COSE algorithms the requester accepts, in its order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub algs: Option<Vec<i64>>,
+}
+
+/// A `passkey-signed` reply, phone → page (PROTOCOL §9.3). `alg` and `publicKey` for `create`
+/// only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PasskeySigned {
+    pub id: String,
+    pub credential_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alg: Option<i64>,
+    /// SubjectPublicKeyInfo, hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<String>,
+    pub authenticator_data: String,
+    /// DER, hex.
+    pub signature: String,
+}
+
+/// Lowercase hex of at least one byte (PROTOCOL §2.4).
+fn hex_bytes(s: &str) -> bool {
+    !s.is_empty() && crate::hash::unhex(s).is_some()
+}
+
+impl PasskeyRequest {
+    /// The shape of §9.2: the fields of its method and no other, each within its limits.
+    fn check(&self) -> Result<()> {
+        if !valid_id(&self.id) {
+            bail!("The request id is not valid.", "请求 id 无效。");
+        }
+        let create_fields = self.name.is_some() && self.algs.is_some() && self.credentials.is_none();
+        let get_fields = self.name.is_none() && self.algs.is_none();
+        match self.method {
+            Method::Create if !create_fields => bail!(
+                "A create request has “name” and “algs”, and no “credentials”.",
+                "创建请求必须有“name”和“algs”，不能有“credentials”。"
+            ),
+            Method::Get if !get_fields => {
+                bail!("A get request has no “name” or “algs”.", "签名请求不能有“name”或“algs”。")
+            }
+            _ => {}
+        }
+        if !(1..=253).contains(&self.rp_id.len()) {
+            bail!("The site name (rpId) is 1 to 253 bytes.", "网站名（rpId）应为 1 到 253 字节。");
+        }
+        if !hex_bytes(&self.client_data_hash) {
+            bail!("“clientDataHash” is not lowercase hex.", "“clientDataHash”不是小写十六进制。");
+        }
+        if let Some(ids) = &self.credentials
+            && (!(1..=MAX_PASSKEY_LIST).contains(&ids.len()) || !ids.iter().all(|id| hex_bytes(id)))
+        {
+            bail!(
+                "“credentials” lists 1 to {MAX_PASSKEY_LIST} credential ids in lowercase hex.",
+                "“credentials”应列出 1 到 {MAX_PASSKEY_LIST} 个小写十六进制的凭据 id。"
+            );
+        }
+        if let Some(name) = &self.name
+            && !(1..=MAX_PASSKEY_NAME).contains(&name.len())
+        {
+            bail!("“name” is 1 to 64 bytes.", "“name”应为 1 到 64 字节。");
+        }
+        if let Some(algs) = &self.algs
+            && (!(1..=MAX_PASSKEY_LIST).contains(&algs.len())
+                || algs.iter().any(|a| i32::try_from(*a).is_err()))
+        {
+            bail!(
+                "“algs” lists 1 to {MAX_PASSKEY_LIST} COSE algorithm numbers.",
+                "“algs”应列出 1 到 {MAX_PASSKEY_LIST} 个 COSE 算法编号。"
+            );
+        }
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------- messages
 
-/// An Airkeys message: one of the three of PROTOCOL §4–§6.
+/// An Airkeys message: one of PROTOCOL §4–§6, or a passkey message of §9.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
     Accounts(Vec<Account>),
     Sign(SignRequest),
     Signed(Signed),
+    Passkey(PasskeyRequest),
+    PasskeySigned(PasskeySigned),
 }
 
 /// `id`: 1–64 characters of `[A-Za-z0-9_-]` (PROTOCOL §5).
@@ -233,6 +346,19 @@ impl Message {
                 Message::Sign(SignRequest { id, from, body })
             }
             "signed" => Message::Signed(rest(map)?),
+            "passkey" | "passkey-signed" => {
+                // an absent field and a null one are not the same message
+                if let Some(k) = map.iter().find(|(_, v)| v.is_null()).map(|(k, _)| k) {
+                    bail!("“{}” is not valid: null.", "“{}”无效：null。", shown(k));
+                }
+                if kind == "passkey" {
+                    let r: PasskeyRequest = rest(map)?;
+                    r.check()?;
+                    Message::Passkey(r)
+                } else {
+                    Message::PasskeySigned(rest(map)?)
+                }
+            }
             other => {
                 bail!("“{}” is not an Airkeys message type.", "“{}”不是 Airkeys 消息类型。", shown(other))
             }
@@ -240,16 +366,18 @@ impl Message {
         Ok(message)
     }
 
-    /// The message's `type`: "accounts", "sign" or "signed".
+    /// The message's `type`: "accounts", "sign", "signed", "passkey" or "passkey-signed".
     pub fn type_name(&self) -> &'static str {
         match self {
             Message::Accounts(_) => "accounts",
             Message::Sign(_) => "sign",
             Message::Signed(_) => "signed",
+            Message::Passkey(_) => "passkey",
+            Message::PasskeySigned(_) => "passkey-signed",
         }
     }
 
-    /// Compact JSON: `airkeys` and `type` first, then the fields in the order of §4–§6.
+    /// Compact JSON: `airkeys` and `type` first, then the fields in the order of §4–§6 and §9.
     pub fn to_json(&self) -> String {
         #[derive(Serialize)]
         struct Envelope<'a, T: Serialize> {
@@ -278,6 +406,8 @@ impl Message {
         match self {
             Message::Accounts(accounts) => json(kind, AccountsBody { accounts }),
             Message::Signed(signed) => json(kind, signed),
+            Message::Passkey(r) => json(kind, r),
+            Message::PasskeySigned(r) => json(kind, r),
             Message::Sign(r) => {
                 let (id, network, from) = (r.id.as_str(), r.body.network(), &r.from);
                 match &r.body {

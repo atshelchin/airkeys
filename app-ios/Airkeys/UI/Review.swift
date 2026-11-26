@@ -90,6 +90,45 @@ struct ReviewScreen: View {
     }
 }
 
+/// A passkey request from a SignThis page: every word is the core's.
+struct PasskeyScreen: View {
+    let p: PasskeyView
+    let act: (Action) -> Void
+
+    var body: some View {
+        Page(title: p.title, onBack: { act(.reject) }) {
+            Text(p.site).font(.akTitle).foregroundStyle(Ink.text)
+            Notice(text: p.statement, color: Ink.warn, symbol: "eye")
+            Card {
+                // the line the page shows too: compared character by character
+                Text(p.compare).font(.system(size: 18, design: .monospaced)).foregroundStyle(Ink.text)
+                Text(p.compareHint).font(.akSmall).foregroundStyle(Ink.dim)
+            }
+            Text(p.hint).font(.akDim).foregroundStyle(Ink.dim)
+            ForEach(p.fields, id: \.again) { f in
+                Label2(text: f.label)
+                Field(placeholder: f.placeholder, text: Binding(get: { f.text }, set: { act(.nicknameInput(again: f.again, text: $0)) }), error: p.problem != nil)
+            }
+            if let problem = p.problem { Text(problem).font(.akSmall).foregroundStyle(Ink.danger) }
+            ForEach(p.warnings, id: \.self) { Notice(text: $0, color: Ink.warn) }
+            ForEach(p.notices, id: \.self) { Notice(text: $0, color: Ink.dim, symbol: "shield") }
+            Card {
+                ForEach(p.details, id: \.label) { d in
+                    Text(d.label).font(.akSmall).foregroundStyle(Ink.dim)
+                    Text(d.value).font(.system(size: 13, design: .monospaced)).foregroundStyle(Ink.text)
+                }
+            }
+        } actions: {
+            if p.canSign {
+                HoldButton(title: p.holdLabel, warn: !p.warnings.isEmpty) { act(.sign) }
+            } else {
+                AkButton(title: p.holdLabel, enabled: false) {}
+            }
+            AkButton(title: p.rejectLabel, kind: .secondary) { act(.reject) }
+        }
+    }
+}
+
 /// The animated code, as large as the phone allows: the whole width of the screen, edge to
 /// edge, and the height it is given. The core shapes the code to this area (a tall code on a
 /// phone). Cells are a whole number of device pixels, never smoothed. Big cells are what a

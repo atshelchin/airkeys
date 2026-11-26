@@ -4,8 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Protocol v1](https://img.shields.io/badge/protocol-v1-orange.svg)](docs/PROTOCOL.md)
 
-A cold wallet for a phone that stays offline. It gives the online world addresses, never public
-keys, so an account's key stays unknown until the account spends.
+A cold wallet for a phone that stays offline. It gives the online world addresses, never an
+account's public key, so an account's key stays unknown until the account spends.
 
 > [!WARNING]
 > Airkeys is young (0.x) and has had no third-party audit. Try it with small amounts first,
@@ -15,7 +15,12 @@ keys, so an account's key stays unknown until the account spends.
 ![The phone app: welcome, accounts, reviewing a transfer, the code for the web app, and what it says](docs/img/phone.jpg)
 
 - **Phone apps** (Android, iOS) hold your recovery phrase in memory only, refuse to run while
-  any radio is on, and sign only transfers, after showing every recipient, amount and fee.
+  any radio is on, and sign a transfer only after showing every recipient, amount and fee.
+- **Passkeys**: to a [SignThis](docs/PROTOCOL.md#9--passkeys--signthis-page--phone) signing page the
+  phone is also a security key, with passkeys computed from the phrase and a nickname. As with
+  any security key, it signs a hash it cannot read: what is signed is what that page shows, so
+  use a page you trust. Creating a passkey gives the page that passkey's public key, and nothing
+  of any account.
 - **Web app** (a static site, also a browser extension) reads balances, prepares transfers for
   the phone to sign and broadcasts them. It holds addresses only: it never sees or creates a
   recovery phrase and cannot sign.

@@ -9,9 +9,11 @@ wallet/    airkeys-wallet: pure functions, no I/O
   keys       BIP-39 (phrase, SeedQR), BIP-32 hardened; Wallet = the two account roots
   amount     decimal amounts as the protocol writes them, and their display
   hash       SHA-256d, HASH160, Keccak-256, hex
+  passkey    passkeys for a SignThis page: SLIP-10 P-256 keys from a nickname, authenticatorData,
+             ES256 signatures, and the checks of PROTOCOL §9 → an Approval that only it can sign
   bitcoin    P2WPKH accounts, recipient parsing, previous-tx checks, BIP-143 signing
   evm        EIP-55, RLP, EIP-1559 / legacy EIP-155 transactions, ERC-20 transfer
-  protocol   the JSON messages of docs/PROTOCOL.md, strict
+  protocol   the JSON messages of docs/PROTOCOL.md (passkey ones included), strict
   review     every check of PROTOCOL §7 → a Review that only it can sign
   registry   registry/networks.json, compiled in
 app/       airkeys-app (lib `airkeys`): the Crux app + the runtime the shells call (uniffi)
@@ -23,8 +25,8 @@ e2e/       signing and recovery checked against real chain software (Node)
 scripts/   build-android.sh, build-ios.sh
 ```
 
-Dependencies are few and widely used: RustCrypto (`k256`, `sha2`, `sha3`, `hmac`, `pbkdf2`,
-`ripemd`), `bs58`, `bech32`, `serde` and `zeroize` in the wallet; `crux_core`, `uniffi`,
+Dependencies are few and widely used: RustCrypto (`k256`, `p256`, `sha2`, `sha3`, `hmac`,
+`pbkdf2`, `ripemd`), `bs58`, `bech32`, `serde` and `zeroize` in the wallet; `crux_core`, `uniffi`,
 `lumen-code` (pinned commit) and `rqrr` (QR reading) in the app.
 
 ## Commands

@@ -1,6 +1,6 @@
 [package]
 name = "airkeys-wallet"
-description = "Airkeys wallet logic: BIP-39 phrases, hardened key derivation, addresses and transfer transactions for Bitcoin and EVM chains, and the Airkeys wire protocol. Pure: no I/O, no clock, no randomness."
+description = "Airkeys wallet logic: BIP-39 phrases, hardened key derivation, addresses and transfer transactions for Bitcoin and EVM chains, passkeys (ES256) computed from the phrase, and the Airkeys wire protocol. Pure: no I/O, no clock, no randomness."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,8 @@ serde_json = { workspace = true }
 zeroize = { workspace = true }
 # Primitives come from RustCrypto; this crate only composes them.
 k256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+# P-256 for passkeys (ES256), the sibling of k256
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 sha2 = "0.11"
 sha3 = "0.12"
 hmac = "0.13"

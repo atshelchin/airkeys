@@ -14,10 +14,12 @@ against:
 | A **compromised online computer** (the web app, its browser, its endpoints) | It sees only addresses and can only propose transfers: the phone builds and checks every byte, and shows recipient, amount, chain and fee before you hold to sign. |
 | A **thief of the phone** | Nothing is stored. While the wallet is open, in the background too, the phrase is in memory, guarded only by the lock screen: close the wallet when done. |
 | **Network exposure of the signing phone** | The app refuses to work while Wi-Fi, Bluetooth or mobile data is on. The Android app has no internet permission. |
+| **A false SignThis page** asking a passkey to sign ([Passkeys](#passkeys-for-a-signthis-page)) | Little: the phone signs a hash it cannot read, for whatever site the page names. It keeps the key offline and shows the site and the start of the hash, as the true page does, and the passkey's mark. |
 
 Out of scope: a compromised phone operating system (it sees the phrase as it is typed); signing
 without reading the review; a quantum attack on a transaction in the mempool (its key is public
-once broadcast); privacy from the web app's endpoints ([Many accounts](#many-accounts-in-the-web-app)).
+once broadcast); privacy from the web app's endpoints ([Many accounts](#many-accounts-in-the-web-app));
+what a SignThis page asks a passkey to sign.
 
 ## Decisions
 
@@ -36,6 +38,8 @@ The phone shares `{ network, index, address }` and nothing else
 ([PROTOCOL §4](PROTOCOL.md#4--accounts--phone--web)): no public key, extended key or path. A
 reply names new accounts the same way ([§6](PROTOCOL.md#6--signed--phone--web)). Other cold
 wallets hand out public keys when they connect ([§1](PROTOCOL.md#1--why-this-protocol-exists)).
+The one exception is a passkey: creating one gives the SignThis page that passkey's public key,
+which is no account's key ([Passkeys](#passkeys-for-a-signthis-page)).
 
 ### Every derivation step hardened
 `m/65738275'/84'/0'/0'/0'/i'` and `m/65738275'/44'/60'/0'/0'/i'`. With non-hardened steps, a
@@ -59,9 +63,34 @@ every path, which is why RECOVERY.md's root-key script is meant for an offline c
 
 ### Transfers only, built by the phone
 A request carries readable transfer fields, never transaction bytes, calldata or scripts
-([PROTOCOL §5](PROTOCOL.md#5--sign--web--phone)). The phone builds every byte it signs, so it
-can sign only the transfer it shows: BTC, a chain's native coin, or an ERC-20 `transfer`. No
-message signing, other contract calls or NFTs. Unknown fields, versions and types are refused.
+([PROTOCOL §5](PROTOCOL.md#5--sign--web--phone)). The phone builds every byte it signs, so its
+Bitcoin and EVM keys can sign only the transfer it shows: BTC, a chain's native coin, or an
+ERC-20 `transfer`. No message signing, other contract calls or NFTs. Unknown fields, versions
+and types are refused. Passkeys are the exception, on keys of their own (below).
+
+### Passkeys for a SignThis page
+To a SignThis signing page the phone is a security key, like a YubiKey
+([PROTOCOL §9](PROTOCOL.md#9--passkeys--signthis-page--phone)). The page is the browser's part:
+it builds the WebAuthn client data, shows the person what it means and sends only its hash. The
+phone builds `authenticatorData` and signs. **It signs a hash it cannot read**, so this is the
+one place where what the phone shows is not what it signs: the site, the passkey's mark and the
+first 8 hex digits of the hash, to compare with the page, and a sentence saying that it trusts
+the page. A false page can get a signature for any site it names. Use a SignThis page you
+trust (its own DEPLOY.md says how to check one).
+- A passkey is computed from the phrase and a nickname (SLIP-10 on P-256, `m/65738275'/8075'/…`,
+  every step hardened) and never stored, keeping "nothing stored". The credential id holds the
+  path, so a request naming one needs nothing typed; otherwise the person types the nickname,
+  twice to create one.
+- Its keys are P-256, on a branch of their own: none can sign a Bitcoin or EVM transaction, and
+  none reveals anything about an account or another passkey. Creating a passkey gives the page
+  its public key.
+- One nickname is one key on every site (the site is not in the path), and a mistyped nickname
+  gives another valid key. The phone refuses a nickname that gives none of the passkeys a
+  request names, and asks for it twice when creating.
+- A nickname is 1–32 characters `a`–`z` and `0`–`9`, and nothing is normalised: it is spelled
+  one way on every keyboard and hides no invisible or look-alike character, so both phones, and
+  any later tool, compute the same key from it. The core turns typed `A`–`Z` into `a`–`z` and
+  refuses anything else; it never strips or maps a character.
 
 ### Bunker mode, by default
 Sending reveals the sending account's key, so by default what stays behind moves to a fresh
@@ -253,6 +282,7 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | Claim | How |
 |---|---|
 | BIP-39 and BIP-32 (hardened) | Official vectors (`core/wallet/src/keys.rs`) |
+| Passkeys: SLIP-10 `nist256p1`, ES256 | SLIP-0010's hardened steps (both vectors, the seed retry and the derivation retry) and RFC 6979 §A.2.5 (`core/wallet/src/passkey.rs`); every value of SignThis's test vectors byte for byte — four nicknames' paths, keys, SPKI and COSE keys, and three whole exchanges with the signing page (`core/wallet/src/passkey_vectors.rs`); the phone's flows (`passkey_*` in `core/app/tests/flows.rs`) |
 | Addresses on the Airkeys paths | Foundry `cast`, @scure/bip32, Bitcoin Core descriptors (`core/wallet/tests/derivation.rs`, `core/e2e/recovery.mjs`) |
 | EVM signing | EIP-155 example byte for byte; a mainnet fork executes USDC, USDT (non-standard), ETH, EIP-1559 and legacy transactions (`e2e/evm.mjs`) |
 | Bitcoin signing | Bitcoin Core 31.1 regtest accepts and mines a 3-input spend to P2TR, P2PKH, P2SH and change (`e2e/bitcoin.mjs`) |
@@ -285,6 +315,11 @@ or the core.
 | Readable codes | The code read by a camera is the JSON on screen; an account is exactly address, index and network; no public key (compressed or not), private key, seed, phrase word or extended key in 100 accounts on each network; no private key, and no public key of an account that did not sign, in a signed reply | `protection_readable_codes`; `an_accounts_code_carries_no_key_public_or_private`, `a_signed_reply_carries_no_private_key` |
 | Private screens | The core marks the phrase, SeedQR and passphrase screens private, and no others. Android: those screens capture black (FLAG_SECURE) where Welcome and Home do not; the phrase field asks keyboards not to learn (`IME_FLAG_NO_PERSONALIZED_LEARNING`). iOS: third-party keyboards are refused; the phrase field has no autocorrect, spell check or predictions; the cover is shown when the app is not active, and over a private screen while the screen is recorded or mirrored | `protection_private_screens`; `check-protections.sh`; `app-ios/AirkeysTests/ProtectionTests.swift` |
 
+Passkey mode is outside "Clear signing" and "Transfers only": a passkey signs a hash the phone
+cannot read, with a P-256 key no account uses (see [Passkeys](#passkeys-for-a-signthis-page)).
+Its flows keep the air gap (`a_passkey_request_waits_for_the_phone_to_be_offline`), and a
+passkey reply carries no private key and nothing of an account (`a_passkey_reply_carries_no_secret`).
+
 Not checked by these: iOS screenshots, which no app can block; the iOS cover in a real
 recording (its rule is tested, not the system's capture); whether a keyboard honours Android's
 request not to learn; memory after the wallet is closed (the core wipes its copies of the
@@ -304,6 +339,11 @@ phrase, but nothing reads the process's memory to prove it).
 - The layer-2 fee reserve comes from live chain data but has not executed a sweep on a real
   layer-2 chain (a local fork charges no layer-1 fees).
 - iOS cannot see a Wi-Fi radio that is on but not joined to a network.
+- Passkey mode was checked against SignThis's test vectors, and once end to end with its
+  development signing page and requester in headless Chrome (the page's code read from its
+  canvas, the reply filmed into its fake webcam, every signature verified by the requester) by
+  a one-off script that is not in this repository; on the Android emulator with the message
+  handed over by the debug hook. Not yet with a phone's camera, and not on iOS beyond building.
 - Releases: the Android release is not minified and is unsigned unless you configure your own
   key (see [app-android/README.md](../app-android/README.md)); the iOS app is not distributed.
   Set up your own signing.

@@ -21,7 +21,8 @@
 use crate::ops::{Action, CodeOp, Haptic, RadioState, Request};
 use crate::view::*;
 use airkeys_wallet::keys::{check_passphrase, completions, word_index};
-use airkeys_wallet::protocol::{Account, Message};
+use airkeys_wallet::passkey::{self, Ask, Passkey, PasskeyReview, Suggestion};
+use airkeys_wallet::protocol::{Account, Message, Method};
 use airkeys_wallet::{Mnemonic, Network, Review, Text, Wallet, review, text};
 use crux_core::macros::effect;
 use crux_core::render::{RenderOperation, render};
@@ -65,7 +66,7 @@ impl std::fmt::Debug for Event {
 enum Purpose {
     /// A recovery phrase QR code (SeedQR, CompactSeedQR, text).
     Phrase,
-    /// A sign request from the web app (Lumen Code).
+    /// A sign request from the web app, or a passkey request from a SignThis page (Lumen Code).
     Request,
 }
 
@@ -104,6 +105,13 @@ enum Phase {
     },
     Review {
         review: Box<Review>,
+    },
+    /// A passkey request: what the page asks, and the nickname as typed (once, or twice for
+    /// `create`). The nickname is not a secret, and nothing of it is kept after this screen.
+    Passkey {
+        review: Box<PasskeyReview>,
+        typed: String,
+        again: String,
     },
     Refused {
         title: Text,
@@ -226,6 +234,9 @@ pub const ACCOUNTS: u32 = 10_000;
 /// one page of both networks (200 accounts, the most an `accounts` message holds, PROTOCOL §4);
 /// the page is the one the home screen's wheel is on.
 pub const PAGE: u32 = 100;
+/// The most characters a nickname field takes: past the 32 of a nickname, so the core, not the
+/// field, says that a nickname is too long.
+const MAX_TYPED: usize = 64;
 
 /// The page that holds account `index`.
 pub fn page_of(index: u32) -> std::ops::Range<u32> {
@@ -376,6 +387,22 @@ impl Airkeys {
                     }
                 },
             },
+            Ok(Message::Passkey(request)) => match &model.wallet {
+                None => Command::done(),
+                Some(_) => match passkey::review(&request) {
+                    Ok(r) => {
+                        model.phase = Phase::Passkey {
+                            review: Box::new(r),
+                            typed: String::new(),
+                            again: String::new(),
+                        };
+                        haptic(Haptic::Success)
+                    }
+                    Err(e) => {
+                        refuse(model, text!("Airkeys will not sign this", "Airkeys 拒绝签名"), e.into())
+                    }
+                },
+            },
             Ok(m) => refuse(
                 model,
                 text!("This is not a request", "这不是请求"),
@@ -385,6 +412,37 @@ impl Airkeys {
                     m.type_name()
                 ),
             ),
+        }
+    }
+
+    /// The hold to sign on a passkey request: the passkey the person chose signs, and the reply
+    /// is shown as a code for the page.
+    fn sign_passkey(&self, model: &mut Model) -> Cmd {
+        let (Phase::Passkey { review, typed, again }, Some(wallet)) = (&model.phase, &model.wallet) else {
+            return Command::done();
+        };
+        let create = review.method() == Method::Create;
+        match review.choose(typed, again).map(|approval| approval.sign(wallet)) {
+            Ok(reply) => {
+                let caption = if create {
+                    text!(
+                        "Show this to the SignThis page: the new passkey's public key and signature.",
+                        "给 SignThis 页面扫描：新通行密钥的公钥和签名。"
+                    )
+                } else {
+                    text!(
+                        "Show this to the SignThis page. It holds the signature and no key.",
+                        "给 SignThis 页面扫描。里面是签名，没有密钥。"
+                    )
+                };
+                let title = text!("Signed", "已签名");
+                self.show_code(model, title, caption, Message::PasskeySigned(reply), Phase::Home);
+                haptic(Haptic::Success)
+            }
+            Err(e) => {
+                model.toast = Some(e.into());
+                haptic(Haptic::Error)
+            }
         }
     }
 
@@ -418,6 +476,7 @@ impl Airkeys {
             | Phase::Account { .. }
             | Phase::Connect { .. }
             | Phase::Review { .. }
+            | Phase::Passkey { .. }
             | Phase::Refused { .. } => Phase::Home,
             other => other,
         };
@@ -566,10 +625,18 @@ impl Airkeys {
                 }
             }
             Action::Reject => {
-                if matches!(model.phase, Phase::Review { .. }) {
+                if matches!(model.phase, Phase::Review { .. } | Phase::Passkey { .. }) {
                     model.phase = Phase::Home;
                 }
             }
+            Action::NicknameInput { again: second, text } => {
+                if let Phase::Passkey { typed, again, .. } = &mut model.phase {
+                    // A–Z become a–z as they are typed; anything else stays, to be refused
+                    let text: String = passkey::fold(&text.chars().take(MAX_TYPED).collect::<String>());
+                    *(if second { again } else { typed }) = text;
+                }
+            }
+            Action::Sign if matches!(model.phase, Phase::Passkey { .. }) => return self.sign_passkey(model),
             Action::Sign => {
                 let (Phase::Review { review }, Some(wallet)) = (&model.phase, &model.wallet) else {
                     return Command::done();
@@ -787,6 +854,163 @@ fn review_view(r: &Review, lang: Language) -> ReviewView {
     }
 }
 
+/// What the passkey screen shows: the line to compare with the page, what to type, and what is
+/// wrong so far. Typing is checked on every keystroke, by the same [`PasskeyReview::choose`]
+/// that signs.
+fn passkey_view(r: &PasskeyReview, typed: &str, again: &str, lang: Language) -> PasskeyView {
+    let create = r.method() == Method::Create;
+    let chosen = r.choose(typed, again);
+    let started = |t: &str| !t.is_empty();
+    let first = passkey::nickname(typed);
+    // the mark of the passkey that would sign; while the second nickname is still to come, of
+    // the first
+    let passkey = match (&chosen, r.ask()) {
+        (Ok(a), _) => Some(a.passkey().clone()),
+        (Err(_), Ask::NicknameTwice) => Passkey::of_nickname(typed).ok(),
+        _ => None,
+    };
+    let problem = match (&chosen, r.ask()) {
+        (Err(e), Ask::Nickname) if started(typed) => Some(e.clone()),
+        (Err(e), Ask::NicknameTwice) if started(again) || (started(typed) && first.is_err()) => {
+            Some(e.clone())
+        }
+        _ => None,
+    };
+    let field = |again: bool, label: Text, text: &str, placeholder: Text| NicknameField {
+        again,
+        label: lang.of(&label),
+        text: text.to_string(),
+        placeholder: lang.of(&placeholder),
+    };
+    let nickname = || field(false, text!("Nickname", "昵称"), typed, text!("a–z, 0–9", "a–z、0–9"));
+    let suggestion = r.suggestion(typed);
+    let (fields, hint) = match r.ask() {
+        Ask::Confirm => (
+            vec![],
+            text!(
+                "The page names one passkey, and its credential id holds the way to its key: nothing to type.",
+                "页面指定了一个通行密钥，它的凭据 id 里就有算出密钥的路径：无需输入。"
+            ),
+        ),
+        Ask::Nickname if r.named_count() == 0 => (
+            vec![nickname()],
+            text!(
+                "Type the nickname you gave this passkey: 1 to 32 letters a–z and digits 0–9 (capitals become small letters). Any nickname gives a valid key, so a typo signs in as someone else: check the mark.",
+                "输入你给这个通行密钥起的昵称：1 到 32 个字母 a–z 和数字 0–9（大写字母会变成小写）。任何昵称都能算出有效的密钥，打错就会以另一个身份登录：请核对标记。"
+            ),
+        ),
+        Ask::Nickname => (
+            vec![nickname()],
+            text!(
+                "The page names {} passkeys. Type the nickname of yours, 1 to 32 letters a–z and digits 0–9: it must give one of them.",
+                "页面指定了 {} 个通行密钥。输入你的那个的昵称（1 到 32 个字母 a–z 和数字 0–9）：它必须对应其中之一。",
+                r.named_count()
+            ),
+        ),
+        Ask::NicknameTwice => (
+            vec![
+                nickname(),
+                field(
+                    true,
+                    text!("Nickname again", "再次输入昵称"),
+                    again,
+                    text!("The same nickname", "相同的昵称"),
+                ),
+            ],
+            text!(
+                "Choose a nickname of 1 to 32 letters a–z and digits 0–9 (capitals become small letters), and type it twice. The same nickname always gives the same key, here or on any phone with your recovery phrase.",
+                "选一个由 1 到 32 个字母 a–z 和数字 0–9 组成的昵称（大写字母会变成小写），输入两遍。同一个昵称总是算出同一个密钥，在这里或任何装有你助记词的手机上都一样。"
+            ),
+        ),
+    };
+    let mut warnings = Vec::new();
+    match &suggestion {
+        // another valid nickname, once one is typed: two passkeys, and the person chooses
+        Some(Suggestion::Differs(s)) if first.is_ok() => warnings.push(text!(
+            "The site suggests “{s}”, also a valid nickname. “{s}” and “{typed}” are two different passkeys: keep the one you mean.",
+            "网站建议“{s}”，它也是有效的昵称。“{s}”和“{typed}”是两个不同的通行密钥：请用你想要的那个。"
+        )),
+        Some(Suggestion::Unusable) => warnings.push(text!(
+            "The site suggested the name “{}”, which cannot be used as typed: a nickname is 1 to 32 letters a–z and digits 0–9. Choose one yourself.",
+            "网站建议的名称“{}”不能照原样使用：昵称是 1 到 32 个字母 a–z 和数字 0–9。请自己选一个。",
+            r.suggested().unwrap_or_default()
+        )),
+        _ => {}
+    }
+    let mut notices = Vec::new();
+    // a usable suggestion, before anything is typed: said once, plainly
+    let usable = match &suggestion {
+        Some(Suggestion::Same) => Some(typed.to_string()),
+        Some(Suggestion::Differs(s)) if first.is_err() => Some(s.clone()),
+        _ => None,
+    };
+    if let Some(s) = usable {
+        notices.push(text!("The site suggests the nickname “{s}”.", "网站建议的昵称是“{s}”。"));
+    }
+    if create {
+        notices.push(text!(
+            "Creating a passkey gives the page its public key. Its key is of its own, on a hardened path: it reveals nothing about your accounts or other passkeys.",
+            "创建通行密钥会把它的公钥交给页面。它的密钥是独立的，在硬化路径上：不会透露你的账户或其他通行密钥的任何信息。"
+        ));
+        notices.push(text!(
+            "One nickname is one key on every site: two sites given the same nickname can tell it is the same passkey.",
+            "一个昵称在所有网站上都是同一个密钥：用同一个昵称的两个网站能看出这是同一个通行密钥。"
+        ));
+    }
+    let mark = passkey.as_ref().map_or_else(|| "········".to_string(), Passkey::mark);
+    let mut details = vec![
+        (text!("Site (rpId)", "网站（rpId）"), Text::same(r.rp_id())),
+        (text!("Hash signed with it", "一同签名的哈希"), Text::same(r.hash())),
+        (text!("Algorithm", "算法"), Text::same("ES256 (P-256)")),
+    ];
+    if let Some(p) = &passkey {
+        details.push((text!("Credential id", "凭据 id"), Text::same(airkeys_hex(&p.credential_id()))));
+        details.push((text!("Derivation path", "派生路径"), Text::same(p.path())));
+    }
+    PasskeyView {
+        title: lang.of(&if create {
+            text!("Create a passkey", "创建通行密钥")
+        } else {
+            text!("Sign with a passkey", "用通行密钥签名")
+        }),
+        statement: lang.of(&text!(
+            "This signs something this phone cannot read. It trusts the SignThis page you are looking at, like a security key: check what that page shows before you sign.",
+            "这会签名这部手机读不懂的内容。它信任你正在看的 SignThis 页面，就像一把安全密钥：签名前请先看清那个页面显示的内容。"
+        )),
+        site: r.rp_id().to_string(),
+        compare: format!("{} · {mark} · {}", r.rp_id(), r.hash_digits()),
+        compare_hint: lang.of(&if r.ask() == Ask::Confirm {
+            text!(
+                "The page shows the same line: the site, the passkey's mark and the start of what is signed. Check that they match.",
+                "页面上显示同样的一行：网站、通行密钥的标记和所签内容的开头。请核对两者一致。"
+            )
+        } else {
+            text!(
+                "The page shows the site and the start of what is signed: check that they match. The mark between them is the passkey's, from the nickname typed; it is the same each time.",
+                "页面上显示网站和所签内容的开头：请核对两者一致。中间的标记属于这个通行密钥，由输入的昵称算出，每次都一样。"
+            )
+        }),
+        hint: lang.of(&hint),
+        fields,
+        problem: problem.map(|e| lang.of(&e.into())),
+        warnings: warnings.iter().map(|w| lang.of(w)).collect(),
+        notices: notices.iter().map(|n| lang.of(n)).collect(),
+        details: details.iter().map(|(l, v)| Detail { label: lang.of(l), value: lang.of(v) }).collect(),
+        hold_label: lang.of(&if create {
+            text!("Hold to create passkey", "按住创建通行密钥")
+        } else {
+            text!("Hold to sign", "按住签名")
+        }),
+        reject_label: lang.of(&text!("Reject", "拒绝")),
+        can_sign: chosen.is_ok(),
+    }
+}
+
+/// Lowercase hex, as the protocol writes bytes.
+fn airkeys_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 impl App for Airkeys {
     type Event = Event;
     type Model = Model;
@@ -918,8 +1142,8 @@ impl App for Airkeys {
                     Purpose::Request => (
                         ("Scan request", "扫描请求"),
                         (
-                            "Point the camera at the code on the web app's Send screen.",
-                            "把摄像头对准网页助手“转出”页面上的动态码。",
+                            "Point the camera at the code on the web app's Send screen, or on a SignThis page.",
+                            "把摄像头对准网页助手“转出”页面或 SignThis 页面上的动态码。",
                         ),
                     ),
                     Purpose::Phrase => (
@@ -938,6 +1162,9 @@ impl App for Airkeys {
                 }
             }
             (Phase::Review { review }, Some(_)) => Screen::Review { review: review_view(review, lang) },
+            (Phase::Passkey { review, typed, again }, Some(_)) => {
+                Screen::Passkey { passkey: passkey_view(review, typed, again, lang) }
+            }
             (Phase::Refused { title, message }, _) => {
                 Screen::Refused { title: say(title), message: say(message) }
             }

@@ -6,7 +6,7 @@
 use airkeys::app::ACCOUNTS;
 use airkeys::ops::{Action, RadioState, Request};
 use airkeys::runtime::{AirkeysCore, CameraFrame, Plane, Update};
-use airkeys::view::{Language, NetworkKind, Screen, ViewModel, WordState};
+use airkeys::view::{Language, NetworkKind, PasskeyView, Screen, ViewModel, WordState};
 use airkeys_wallet::protocol::Message;
 use airkeys_wallet::{Mnemonic, Network, Wallet, bitcoin, evm};
 use lumen::Renderer;
@@ -559,6 +559,329 @@ fn refuses_a_request_for_another_wallet() {
     s.act(Action::Scan);
     s.film(r#"{"airkeys":1,"type":"accounts","accounts":[{"network":"evm","index":0,"address":"0x00"}]}"#);
     assert!(matches!(&s.view.screen, Screen::Refused { title, .. } if title == "This is not a request"));
+}
+
+// ---------------------------------------------------------------- passkeys (PROTOCOL §9)
+
+/// The SignThis vectors (see `core/wallet/src/passkey_vectors.rs`): three exchanges with the
+/// signing page, every byte of each.
+fn exchange(name: &str) -> serde_json::Value {
+    let all: serde_json::Value =
+        serde_json::from_str(include_str!("../../wallet/tests/data/signthis-airkeys-vectors.json")).unwrap();
+    all["exchanges"][name].clone()
+}
+
+fn json_of(x: &serde_json::Value, key: &str) -> String {
+    x[key].as_str().unwrap().to_string()
+}
+
+/// Films the page's `airkeys-passkey.json` of an exchange, after opening the test wallet.
+fn passkey_request(s: &mut Shell, x: &serde_json::Value) -> PasskeyView {
+    s.open(PHRASE, "");
+    s.act(Action::Scan);
+    s.film(&json_of(x, "airkeys-passkey.json"));
+    assert!(!s.camera, "the camera turns off once the request is in");
+    let Screen::Passkey { passkey } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    passkey
+}
+
+fn type_nickname(s: &mut Shell, again: bool, text: &str) -> PasskeyView {
+    let Screen::Passkey { passkey } = s.act(Action::NicknameInput { again, text: text.into() }).clone()
+    else {
+        panic!("{:?}", s.view.screen)
+    };
+    passkey
+}
+
+/// Signs and reads the reply off the phone's screen with the reference scanner.
+fn sign_and_read(s: &mut Shell) -> (String, String) {
+    let Screen::Code { title, caption, json, .. } = s.act(Action::Sign).clone() else {
+        panic!("{:?}", s.view.screen)
+    };
+    assert_eq!(title, "Signed");
+    assert_eq!(s.read_code(), json, "the camera reads exactly the JSON on screen");
+    (json, caption)
+}
+
+#[test]
+fn passkey_one_credential_named_is_confirmed() {
+    let x = exchange("getOneCredential");
+    let mut s = Shell::new();
+    let p = passkey_request(&mut s, &x);
+    assert_eq!(p.title, "Sign with a passkey");
+    assert_eq!(p.compare, json_of(&x, "phoneShows"), "site · mark · hash digits");
+    assert_eq!(p.compare, "localhost · 2bd806c9 · f86398f8");
+    assert!(p.statement.contains("cannot read") && p.statement.contains("SignThis page"), "{}", p.statement);
+    assert!(p.statement.contains("like a security key"));
+    assert!(p.fields.is_empty() && p.can_sign && p.problem.is_none() && p.notices.is_empty());
+    assert!(p.hint.contains("nothing to type"), "{}", p.hint);
+    assert!(
+        p.details
+            .iter()
+            .any(|d| d.value == "m/65738275'/8075'/7'/735577801'/2131624111'/438289202'/262628265'"),
+        "{:?}",
+        p.details
+    );
+    assert!(!s.private && !s.awake, "a nickname is not a secret");
+    let (json, caption) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "airkeys-passkey-signed.json"), "byte for byte the reply SignThis expects");
+    assert!(caption.contains("no key"), "{caption}");
+    assert!(s.awake, "the screen stays on while the code shows");
+    assert!(matches!(s.act(Action::Done), Screen::Home { .. }));
+}
+
+#[test]
+fn passkey_sign_in_types_the_nickname() {
+    let x = exchange("getNoCredential");
+    let mut s = Shell::new();
+    let p = passkey_request(&mut s, &x);
+    assert_eq!(p.fields.len(), 1);
+    assert_eq!(p.fields[0].label, "Nickname");
+    assert!(!p.can_sign && p.problem.is_none(), "nothing typed yet: nothing wrong yet");
+    assert_eq!(p.compare, "localhost · ········ · 7a2549c4");
+    assert!(
+        p.hint.contains("1 to 32 letters a–z and digits 0–9") && p.hint.contains("check the mark"),
+        "{}",
+        p.hint
+    );
+    // capitals become small letters as they are typed, and the field shows it
+    let p = type_nickname(&mut s, false, "ALICE2");
+    assert_eq!(p.fields[0].text, "alice2", "folded, shown in clear");
+    assert_eq!(p.compare, json_of(&x, "phoneShows"));
+    assert!(p.can_sign);
+    let (json, _) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "airkeys-passkey-signed.json"));
+}
+
+/// The field folds A–Z and nothing else; anything else stays on screen and is refused, never
+/// stripped or mapped (the SignThis vectors' folding examples and rejected texts).
+#[test]
+fn a_nickname_field_folds_capitals_and_refuses_the_rest() {
+    let all: serde_json::Value =
+        serde_json::from_str(include_str!("../../wallet/tests/data/signthis-airkeys-vectors.json")).unwrap();
+    let mut s = Shell::new();
+    passkey_request(&mut s, &exchange("getNoCredential"));
+    for x in all["inputFieldFolding"].as_array().unwrap() {
+        let p = type_nickname(&mut s, false, x["typed"].as_str().unwrap());
+        assert_eq!(p.fields[0].text, x["fieldShows"].as_str().unwrap());
+        assert_eq!(p.can_sign, x["isNickname"].as_bool().unwrap(), "{x}");
+        assert_eq!(p.problem.is_some(), !p.can_sign, "{x}");
+    }
+    for x in all["notNicknames"].as_array().unwrap() {
+        let text = x["text"].as_str().unwrap();
+        let p = type_nickname(&mut s, false, text);
+        // capitals alone fold into a nickname ("Alice", "ALICE2"): that is the field's one rule
+        let folded_ok = text.chars().all(|c| c.is_ascii_alphanumeric()) && (1..=32).contains(&text.len());
+        assert_eq!(p.can_sign, folded_ok, "{x}");
+        if !folded_ok && !text.is_empty() {
+            assert!(p.problem.is_some(), "{x}");
+            assert_eq!(p.fields[0].text.chars().count(), text.chars().count(), "nothing stripped: {x}");
+        }
+    }
+    let p = type_nickname(&mut s, false, "ali ce");
+    assert_eq!(
+        p.problem.as_deref(),
+        Some("“ ” cannot be in a nickname: use only letters a–z and digits 0–9.")
+    );
+    let p = type_nickname(&mut s, false, &"a".repeat(33));
+    assert_eq!(p.problem.as_deref(), Some("A nickname has at most 32 characters; this one has 33."));
+}
+
+#[test]
+fn passkey_create_takes_the_nickname_twice() {
+    let x = exchange("create");
+    let mut s = Shell::new();
+    let p = passkey_request(&mut s, &x);
+    assert_eq!(p.title, "Create a passkey");
+    assert_eq!(p.fields.iter().map(|f| f.again).collect::<Vec<_>>(), [false, true]);
+    assert!(p.fields.iter().all(|f| f.text.is_empty()), "nothing prefilled");
+    assert!(p.notices.iter().any(|n| n == "The site suggests the nickname “alice”."), "{:?}", p.notices);
+    assert!(
+        p.notices.iter().any(|n| n.contains("public key") && n.contains("reveals nothing")),
+        "{:?}",
+        p.notices
+    );
+    assert_eq!(p.hold_label, "Hold to create passkey");
+    // once: the mark shows, but it cannot be signed yet
+    let p = type_nickname(&mut s, false, "Alice");
+    assert_eq!(p.compare, json_of(&x, "phoneShows"));
+    assert!(!p.can_sign && p.problem.is_none() && p.warnings.is_empty(), "the same as suggested: {p:?}");
+    // a typo the second time
+    let p = type_nickname(&mut s, true, "alise");
+    assert_eq!(p.problem.as_deref(), Some("The two nicknames are not the same."));
+    assert!(!p.can_sign);
+    assert!(matches!(s.act(Action::Sign), Screen::Passkey { .. }), "nothing signed");
+    assert!(s.view.toast.is_some());
+    s.act(Action::DismissToast);
+    // another valid nickname than the site suggests: said, and the person may go on
+    type_nickname(&mut s, false, "alice2");
+    let p = type_nickname(&mut s, true, "alice2");
+    assert!(p.can_sign && p.problem.is_none());
+    assert_eq!(
+        p.warnings,
+        [
+            "The site suggests “alice”, also a valid nickname. “alice” and “alice2” are two different passkeys: keep the one you mean."
+        ]
+    );
+    type_nickname(&mut s, false, "alice");
+    let p = type_nickname(&mut s, true, "ALICE");
+    assert!(p.can_sign && p.warnings.is_empty(), "{p:?}");
+    let (json, caption) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "airkeys-passkey-signed.json"));
+    assert!(caption.contains("public key"), "{caption}");
+}
+
+#[test]
+fn passkey_create_with_a_suggestion_that_is_no_nickname() {
+    let x = exchange("createWithUnusableSuggestion");
+    let mut s = Shell::new();
+    let p = passkey_request(&mut s, &x);
+    let unusable = "The site suggested the name “Dev Alice”, which cannot be used as typed: a nickname is 1 to 32 letters a–z and digits 0–9. Choose one yourself.";
+    assert_eq!(p.warnings, [unusable], "said before anything is typed");
+    assert!(p.fields.iter().all(|f| f.text.is_empty()), "nothing prefilled");
+    type_nickname(&mut s, false, "alice2");
+    let p = type_nickname(&mut s, true, "alice2");
+    assert_eq!(p.warnings, [unusable]);
+    assert_eq!(p.compare, json_of(&x, "phoneShows"));
+    assert!(p.can_sign);
+    let (json, _) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "airkeys-passkey-signed.json"));
+}
+
+#[test]
+fn passkey_several_named_refuses_another_nickname() {
+    let x = exchange("getOneCredential");
+    let alice2 = "0007f52f81525409ea9dccc8b3f9bc3b1470";
+    let request = json_of(&x, "airkeys-passkey.json").replace(
+        r#"["00072bd806c97f0e00af1a1fc3328fa763a9"]"#,
+        &format!(r#"["00072bd806c97f0e00af1a1fc3328fa763a9","{alice2}"]"#),
+    );
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    s.act(Action::Scan);
+    s.film(&request);
+    let Screen::Passkey { passkey: p } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    assert!(p.hint.contains("names 2 passkeys"), "{}", p.hint);
+    let p = type_nickname(&mut s, false, "alice3");
+    assert!(p.problem.unwrap().contains("none of the passkeys"));
+    assert!(!p.can_sign);
+    assert!(matches!(s.act(Action::Sign), Screen::Passkey { .. }), "nothing signed");
+    let p = type_nickname(&mut s, false, "Alice2");
+    assert_eq!(p.compare, "localhost · f52f8152 · f86398f8");
+    let Screen::Code { json, .. } = s.act(Action::Sign).clone() else { panic!("{:?}", s.view.screen) };
+    assert!(json.contains(&format!(r#""credentialId":"{alice2}""#)), "{json}");
+}
+
+#[test]
+fn passkey_requests_are_refused_or_rejected() {
+    let x = exchange("getOneCredential");
+    let mut s = Shell::new();
+    passkey_request(&mut s, &x);
+    assert!(matches!(s.act(Action::Reject), Screen::Home { .. }));
+    s.act(Action::Scan);
+    s.film(&json_of(&x, "airkeys-passkey.json"));
+    assert!(matches!(s.act(Action::Back), Screen::Home { .. }));
+    for (bad, why) in [
+        (
+            json_of(&x, "airkeys-passkey.json").replace(r#""localhost""#, r#""LocalHost""#),
+            "not a domain name",
+        ),
+        (json_of(&x, "airkeys-passkey.json").replace("00072bd806c9", "00092bd806c9"), "algorithm"),
+        (json_of(&exchange("create"), "airkeys-passkey.json").replace("[-7]", "[-257]"), "algorithm"),
+    ] {
+        s.act(Action::Scan);
+        s.film(&bad);
+        let Screen::Refused { title, message } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+        assert_eq!(title, "Airkeys will not sign this");
+        assert!(message.contains(why), "{message}");
+        s.act(Action::Done);
+    }
+    // a malformed one is not an Airkeys request
+    s.act(Action::Scan);
+    s.film(&json_of(&x, "airkeys-passkey.json").replace("}", r#","extra":1}"#));
+    assert!(matches!(&s.view.screen, Screen::Refused { title, .. } if title == "Not an Airkeys request"));
+    s.act(Action::Done);
+    // the phone's own reply is not a request
+    s.act(Action::Scan);
+    s.film(&json_of(&x, "airkeys-passkey-signed.json"));
+    let Screen::Refused { title, message } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    assert_eq!(title, "This is not a request");
+    assert!(message.contains("“passkey-signed”"), "{message}");
+}
+
+#[test]
+fn a_passkey_request_speaks_chinese() {
+    let x = exchange("createWithUnusableSuggestion");
+    let mut s = Shell::new();
+    passkey_request(&mut s, &x);
+    type_nickname(&mut s, false, "alice2");
+    type_nickname(&mut s, true, "alise2");
+    let Screen::Passkey { passkey: zh } = in_chinese(&mut s).screen else { panic!() };
+    assert_eq!(zh.title, "创建通行密钥");
+    assert!(zh.statement.contains("读不懂") && zh.statement.contains("SignThis"), "{}", zh.statement);
+    assert_eq!(zh.problem.as_deref(), Some("两次输入的昵称不一样。"));
+    assert_eq!(zh.compare, json_of(&x, "phoneShows"), "the line to compare is the same in every language");
+    assert_eq!(zh.fields[1].text, "alise2");
+    assert!(
+        zh.warnings[0].contains("“Dev Alice”") && zh.warnings[0].contains("不能照原样使用"),
+        "{:?}",
+        zh.warnings
+    );
+    for t in
+        [&zh.compare_hint, &zh.hint, &zh.hold_label, &zh.reject_label, &zh.notices[0], &zh.fields[0].label]
+    {
+        assert!(chinese(t), "{t}");
+    }
+    // the other notes, in Chinese
+    type_nickname(&mut s, true, "ali ce");
+    let Screen::Passkey { passkey: zh } = s.view.screen.clone() else { panic!() };
+    assert_eq!(zh.problem.as_deref(), Some("两次输入的昵称不一样。"));
+    type_nickname(&mut s, false, "ali ce");
+    let Screen::Passkey { passkey: zh } = s.view.screen.clone() else { panic!() };
+    assert_eq!(zh.problem.as_deref(), Some("昵称里不能有“ ”：只能用字母 a–z 和数字 0–9。"));
+    s.act(Action::Language { language: Language::En });
+    type_nickname(&mut s, false, "alice2");
+    type_nickname(&mut s, true, "alice2");
+    s.act(Action::Language { language: Language::Zh });
+    let Screen::Code { title, caption, json, .. } = s.act(Action::Sign).clone() else { panic!() };
+    assert_eq!(title, "已签名");
+    assert!(caption.contains("公钥"), "{caption}");
+    assert_eq!(
+        json,
+        json_of(&x, "airkeys-passkey-signed.json"),
+        "what is signed does not depend on the language"
+    );
+    // a suggestion that differs, in Chinese
+    let mut s = Shell::new();
+    passkey_request(&mut s, &exchange("create"));
+    type_nickname(&mut s, false, "alice2");
+    s.act(Action::Language { language: Language::Zh });
+    let Screen::Passkey { passkey: zh } = s.view.screen.clone() else { panic!() };
+    assert_eq!(
+        zh.warnings,
+        ["网站建议“alice”，它也是有效的昵称。“alice”和“alice2”是两个不同的通行密钥：请用你想要的那个。"]
+    );
+}
+
+/// The air gap holds on the passkey screen too: nothing is typed or signed while a radio is on.
+#[test]
+fn a_passkey_request_waits_for_the_phone_to_be_offline() {
+    let x = exchange("getNoCredential");
+    for radios in radios_not_off() {
+        let mut s = Shell::new();
+        passkey_request(&mut s, &x);
+        type_nickname(&mut s, false, "alice2");
+        s.act(radios.clone());
+        for a in [Action::Sign, Action::NicknameInput { again: false, text: "x".into() }, Action::Reject] {
+            assert!(matches!(s.act(a), Screen::Offline { wallet_open: true, .. }), "{radios:?}");
+        }
+        assert!(s.core.code_frame(1080, 1800).is_none(), "{radios:?}: no code drawn");
+        s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
+        let Screen::Passkey { passkey } = s.view.screen.clone() else {
+            panic!("{radios:?}: {:?}", s.view.screen)
+        };
+        assert_eq!(passkey.fields[0].text, "alice2", "{radios:?}: as it was, unsigned");
+    }
 }
 
 // ---------------------------------------------------------------- languages

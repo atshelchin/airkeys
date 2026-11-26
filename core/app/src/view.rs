@@ -66,6 +66,9 @@ pub enum Screen {
     Scan { title: String, hint: String, progress: Option<ScanProgress>, problem: Option<String> },
     /// A request that passed every check, shown in full before the hold to sign.
     Review { review: ReviewView },
+    /// A passkey request from a SignThis page: the line to compare, the nickname to type, the
+    /// hold to sign.
+    Passkey { passkey: PasskeyView },
     /// A request the phone will not sign, and why.
     Refused { title: String, message: String },
 }
@@ -236,6 +239,46 @@ pub struct TransferView {
     pub token: Option<String>,
     pub verified: bool,
     pub note: Option<String>,
+}
+
+/// A passkey request as its screen shows it. Every string is the core's; the shell draws them
+/// in order: title, statement, `compare` with `compare_hint`, `hint`, the fields, `problem`,
+/// `warnings`, `notices`, `details`, then the hold button (enabled when `can_sign`) and Reject.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct PasskeyView {
+    /// "Sign with a passkey", "Create a passkey".
+    pub title: String,
+    /// What signing a passkey request means: the phone signs a hash it cannot read.
+    pub statement: String,
+    /// The site the signature is for (rpId).
+    pub site: String,
+    /// "example.com · 3fa9c1d2 · 68b1b11f": the site, the passkey's mark, the start of the hash.
+    /// The mark is dots until a nickname gives it.
+    pub compare: String,
+    pub compare_hint: String,
+    /// What to type, or that nothing is to be typed.
+    pub hint: String,
+    /// None, one, or two (`create`): `Action::NicknameInput` reports each. Shown in clear.
+    pub fields: Vec<NicknameField>,
+    /// What is wrong with what is typed so far.
+    pub problem: Option<String>,
+    pub warnings: Vec<String>,
+    /// Facts the person should know (what creating a passkey reveals).
+    pub notices: Vec<String>,
+    pub details: Vec<Detail>,
+    pub hold_label: String,
+    pub reject_label: String,
+    /// What is typed gives a passkey that may answer: the hold to sign may be pressed.
+    pub can_sign: bool,
+}
+
+/// A field for a passkey's nickname: `again` for the second time it is typed.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct NicknameField {
+    pub again: bool,
+    pub label: String,
+    pub text: String,
+    pub placeholder: String,
 }
 
 /// A technical field of a request, for those who look: a label and its value.
