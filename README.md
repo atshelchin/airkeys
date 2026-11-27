@@ -20,7 +20,7 @@ never an account's public key, so an account's key stays unknown until the accou
   phone is also a security key, with passkeys computed from the phrase and a nickname. As with
   any security key, it signs a hash it cannot read: what is signed is what that page shows, so
   use a page you trust. Creating a passkey gives the page that passkey's public key, and nothing
-  of any account.
+  of any account. In short, for people: [airkeys.app/passkey](https://airkeys.app/passkey/).
 - **Web app** (a static site, also a browser extension) reads balances, prepares transfers for
   the phone to sign and broadcasts them. It holds addresses only: it never sees or creates a
   recovery phrase and cannot sign.

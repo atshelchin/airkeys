@@ -1,12 +1,12 @@
-//! The SignThis test vectors for Airkeys passkeys, reproduced value for value and byte for
+//! The test vectors of Airkeys passkeys (PROTOCOL §9), reproduced value for value and byte for
 //! byte: the key of each nickname, the texts that are not nicknames, what a field folds, and
-//! four whole exchanges with the signing page, the suggested name's outcome included.
+//! four whole exchanges with a SignThis signing page, the suggested name's outcome included.
 //!
-//! `tests/data/signthis-airkeys-vectors.json` is an unchanged copy of
-//! `vectors/airkeys/test-vectors.json` of the SignThis repository at commit f6699e8
-//! (SHA-256 beeab3a1…ad5d4398), made by its simulator and its signing page in
-//! Chrome and recomputed there by an independent implementation. Nothing here is taken from it
-//! but the expected values.
+//! `tests/data/signthis-airkeys-vectors.json` is their home: other implementations, SignThis
+//! among them, copy it from here. It was first made by SignThis's simulator and signing page in
+//! Chrome and recomputed by an independent implementation (its `confirmedBy`); apart from its
+//! `about` note it is SignThis's `vectors/airkeys/test-vectors.json` of commit f6699e8. Nothing
+//! here is taken from it but the expected values.
 
 use crate::hash::{hex, sha256, unhex};
 use crate::passkey::{self, Ask, Passkey, Suggestion, authenticator_data, cose_key, spki};

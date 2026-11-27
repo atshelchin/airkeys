@@ -51,11 +51,11 @@ export interface Content {
 	};
 	bunker: { title: string; lead: string; points: { title: string; text: string }[]; alt: string };
 	/** `note`: what Airkeys cannot do for you, under the protections. */
-	/** `note`: what Airkeys cannot do for you, under the protections. */
 	/** tests: the link to what each protection's tests check */
+	/** `passkey`: a link to the passkey page (/passkey/), under an item that names passkey mode. */
 	features: {
 		title: string;
-		items: { title: string; text: string }[];
+		items: { title: string; text: string; passkey?: string }[];
 		tests: string;
 		note: string;
 	};
@@ -96,12 +96,13 @@ export interface Content {
 		/** `guide` is a file in the repository, with an optional #anchor. */
 		build: { label: string; guide: string };
 	};
-	faq: { title: string; items: { q: string; a: string }[] };
+	faq: { title: string; items: { q: string; a: string; passkey?: string }[] };
 	cta: { title: string; text: string; download: string; app: string };
 	footer: {
 		license: string;
 		security: string;
 		protocol: string;
+		passkey: string;
 		warning: string;
 		terms: string;
 		privacy: string;
@@ -213,7 +214,8 @@ export const en: Content = {
 			},
 			{
 				title: 'Transfers only',
-				text: 'Bitcoin and EVM accounts sign Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls. Passkey mode is apart: as a security key for a SignThis page, the phone signs a hash it cannot read, with keys of their own.'
+				text: 'Bitcoin and EVM accounts sign Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls. Passkey mode is apart: as a security key for a SignThis page, the phone signs a hash it cannot read, with keys of their own.',
+				passkey: 'Passkey mode'
 			},
 			{
 				title: 'Readable codes',
@@ -330,7 +332,8 @@ export const en: Content = {
 		items: [
 			{
 				q: 'What exactly does the phone sign?',
-				a: 'With its Bitcoin and EVM accounts: Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls. In passkey mode it is a security key for a SignThis page: it signs a hash it cannot read, with keys no account uses, and that page shows what is signed.'
+				a: 'With its Bitcoin and EVM accounts: Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls. In passkey mode it is a security key for a SignThis page: it signs a hash it cannot read, with keys no account uses, and that page shows what is signed.',
+				passkey: 'Passkey mode'
 			},
 			{
 				q: 'Who sees my addresses?',
@@ -366,6 +369,7 @@ export const en: Content = {
 		license: 'Open source under the MIT License.',
 		security: 'Report a vulnerability',
 		protocol: 'Protocol',
+		passkey: 'Passkeys',
 		warning: 'Not audited by a third party.',
 		terms: 'Terms of Service',
 		privacy: 'Privacy Policy'
@@ -478,7 +482,8 @@ export const zh: Content = {
 			},
 			{
 				title: '只签转账',
-				text: '比特币和 EVM 账户只签比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。通行密钥模式另当别论：手机作为 SignThis 页面的安全密钥，用独立的密钥签名它读不懂的哈希。'
+				text: '比特币和 EVM 账户只签比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。通行密钥模式另当别论：手机作为 SignThis 页面的安全密钥，用独立的密钥签名它读不懂的哈希。',
+				passkey: '通行密钥模式'
 			},
 			{
 				title: '可读的动态码',
@@ -587,7 +592,8 @@ export const zh: Content = {
 		items: [
 			{
 				q: '手机到底签什么？',
-				a: '用比特币和 EVM 账户时：从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。在通行密钥模式下，它是 SignThis 页面的安全密钥：用不属于任何账户的密钥签名它读不懂的哈希，所签内容由那个页面显示。'
+				a: '用比特币和 EVM 账户时：从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。在通行密钥模式下，它是 SignThis 页面的安全密钥：用不属于任何账户的密钥签名它读不懂的哈希，所签内容由那个页面显示。',
+				passkey: '通行密钥模式'
 			},
 			{
 				q: '谁能看到我的地址？',
@@ -623,6 +629,7 @@ export const zh: Content = {
 		license: '以 MIT 许可证开源。',
 		security: '报告安全漏洞',
 		protocol: '协议',
+		passkey: '通行密钥',
 		warning: '尚未经过第三方审计。',
 		terms: '服务条款',
 		privacy: '隐私政策'
