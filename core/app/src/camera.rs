@@ -17,8 +17,9 @@
 //!   in view (a screen's brightest colours clip otherwise).
 //! - **Focus.** A screen is flat and stays where it is: the focus is set on the code when it
 //!   appears and held there (every new focus run sweeps the lens through a blur). It runs
-//!   again only when the code has read badly for two seconds; a second after the code has left
-//!   the view the camera focuses continuously again, to find the next one.
+//!   again only when the code has read badly for two seconds (under half of a frame's
+//!   codewords, and nothing new of the message); a second after the code has left the view the
+//!   camera focuses continuously again, to find the next one.
 //! - **Frame rate.** Steady (the shell opens the camera at a fixed rate where it has one). A
 //!   faster rate, where the camera offers one at the same size, is asked for while the sender
 //!   plays 16 frames a second or more, so that each of its frames is captured about twice.
@@ -103,8 +104,15 @@ const REFUSED_FACTOR: f64 = 3.0;
 const REFUSED_FRAMES: u32 = 30;
 /// Frames after a held exposure changes before what the camera reports is held against it.
 const SETTLE_FRAMES: u32 = 10;
-/// Reported this close to what was asked for, a frame shows the held exposure: it is metered.
-const TAKEN_FACTOR: f64 = 1.5;
+/// A capture reported with an exposure and a sensitivity this close to the ones last asked
+/// for was taken with them, and only such a capture says how bright they make the code: a
+/// camera takes new settings some captures after they are asked for, and metering the
+/// captures before would ask again for a change already on its way. (Cameras round an
+/// exposure to whole sensor lines; a metering step is 5 % or more.)
+const SHOWS_WITHIN: f64 = 0.04;
+/// A camera that never reports the settings asked for is metered this many frames after the
+/// last change, as it is.
+const UNREPORTED_FRAMES: u32 = 30;
 /// Half a stop under, for a camera that keeps its own exposure.
 const AUTO_UNDER_EV: f32 = -0.5;
 /// The faster frame rate from this sender rate, and back under the lower one.
@@ -115,7 +123,8 @@ const FAST_UNTIL: f32 = 13.0;
 pub(crate) struct Sighting {
     /// Its box in the frame's pixels (x0, y0, x1, y1).
     pub bounds: [f64; 4],
-    /// Whether it read well (most of its codewords, or a frame already complete).
+    /// Whether it read well: half of the frame's codewords or more (a frame already complete),
+    /// or its message arriving.
     pub good: bool,
 }
 
@@ -134,9 +143,10 @@ pub(crate) struct Steer {
     /// The camera did not take a held exposure: its own from now on.
     refused: bool,
     mismatched: u32,
-    /// Frames since the held exposure last changed.
+    /// Frames since the held exposure last changed, and since it or the sensitivity did.
     since_change: u32,
-    /// What happened to the exposure, for a debug log (drained by the runtime).
+    since_ask: u32,
+    /// What happened to the exposure and the focus, for a debug log (drained by the runtime).
     events: Vec<String>,
     /// What automatic exposure last chose (ns · ISO).
     auto_product: Option<f64>,
@@ -166,6 +176,7 @@ impl Steer {
             refused: false,
             mismatched: 0,
             since_change: 0,
+            since_ask: 0,
             events: Vec::new(),
             auto_product: None,
             located: VecDeque::new(),
@@ -192,7 +203,8 @@ impl Steer {
         self.held.then_some((self.exposure_ns, self.iso))
     }
 
-    /// What happened to the exposure since last asked (holds, releases and why).
+    /// What happened to the exposure and the focus since last asked (holds, releases, focus
+    /// runs, and why).
     pub(crate) fn take_events(&mut self) -> Vec<String> {
         std::mem::take(&mut self.events)
     }
@@ -245,6 +257,7 @@ impl Steer {
             self.held = true;
             self.mismatched = 0;
             self.since_change = 0;
+            self.since_ask = 0;
             // half a stop under what automatic exposure found; a monitor in a room at 2 ms
             // and ISO 800 when it has said nothing
             self.product = self.auto_product.map_or(800.0 * 2_000_000.0, |p| p * 0.5);
@@ -260,14 +273,16 @@ impl Steer {
             ));
         }
         if self.held {
-            let before = self.exposure_ns;
+            let before = (self.exposure_ns, self.iso);
             self.since_change += 1;
+            self.since_ask += 1;
             let off = exposure_ns as f64 / self.exposure_ns.max(1) as f64;
-            // only frames that show the held exposure say how bright it is; every third, as the
-            // camera applies a change a few frames later
-            let taken = exposure_ns > 0 && (1.0 / TAKEN_FACTOR..=TAKEN_FACTOR).contains(&off);
+            let near = |got: f64, want: f64| want > 0.0 && (got / want - 1.0).abs() <= SHOWS_WITHIN;
+            let shows =
+                near(exposure_ns as f64, self.exposure_ns as f64) && near(iso as f64, self.iso as f64);
             self.cap_ns = cap_ns(sender_fps);
-            if taken && self.frames.is_multiple_of(3) {
+            // at most every third frame, of those taken with what was last asked for
+            if (shows || self.since_ask >= UNREPORTED_FRAMES) && self.frames.is_multiple_of(3) {
                 self.meter(frame, now);
             }
             self.settle(abilities);
@@ -286,8 +301,11 @@ impl Steer {
                     ));
                 }
             }
-            if self.held && self.exposure_ns != before {
+            if self.held && self.exposure_ns != before.0 {
                 self.since_change = 0;
+            }
+            if self.held && (self.exposure_ns, self.iso) != before {
+                self.since_ask = 0;
             }
         }
         self.steer_focus(&seen, now);
@@ -347,6 +365,10 @@ impl Steer {
                 if self.focus_held && !again {
                     return;
                 }
+                self.events.push(
+                    if self.focus_held { "focus: again (read badly for 2 s)" } else { "focus: on the code" }
+                        .into(),
+                );
                 self.focus_turn = self.focus_turn.wrapping_add(1);
                 self.focus_held = true;
                 self.focused_at = now;
@@ -356,6 +378,7 @@ impl Steer {
             }
             None => {
                 if self.focus_held && self.last_located.is_none_or(|t| now.saturating_sub(t) > 1000) {
+                    self.events.push("focus: the camera's own again".into());
                     self.focus_turn = self.focus_turn.wrapping_add(1);
                     self.focus_held = false;
                     self.focus = None;
@@ -521,9 +544,10 @@ mod tests {
             s.frame(&K40, &clipped, (10_000_000, 100), t * 33, seen(), 20.0);
         }
         let before = s.product;
-        // clipped: steps down hard, every third frame
+        // clipped: steps down hard, every third frame the camera shows what was asked for
         for t in 3..9 {
-            s.frame(&K40, &clipped, (2_000_000, 250), t * 33, seen(), 20.0);
+            let set = s.requested().expect("held");
+            s.frame(&K40, &clipped, set, t * 33, seen(), 20.0);
         }
         assert!(s.product < before * 0.6, "{} {}", s.product, before);
         // dark: steps up; never past the most gain the cap allows
@@ -545,6 +569,35 @@ mod tests {
             exposure_ns > 2_000_000 && exposure_ns <= 30_000_000,
             "too dark: longer than the cap, {exposure_ns}"
         );
+    }
+
+    /// A camera takes new settings some captures after they are asked for (a K40 showed a held
+    /// exposure 11 frames late). Metered on the captures before, the gain would be raised again
+    /// and again for the same dark picture and overshoot; it rises to where the code is as
+    /// bright as wanted, and stays.
+    #[test]
+    fn the_gain_is_metered_on_captures_taken_with_it() {
+        const LATE: usize = 6;
+        let mut s = Steer::new(&K40);
+        // a screen as bright as the code wants at 2 ms and ISO 1400; the camera's own exposure
+        // facing it, 20 ms at ISO 140, so the hold starts half a stop under that
+        let level = |(e, i): (u64, u32)| (228.0 * e as f64 * i as f64 / (2e6 * 1400.0)).min(255.0) as u8;
+        let mut asked: Vec<(u64, u32)> = vec![(20_000_000, 140); LATE];
+        let mut most = 0;
+        for n in 0..300u64 {
+            let taken = asked[asked.len() - LATE];
+            let (y, c) = grey(level(taken));
+            s.frame(&K40, &frame(&y, &c), taken, n * 33, seen(), 20.0);
+            let now = s.requested().unwrap_or((20_000_000, 140));
+            if n > 30 {
+                most = most.max(now.1);
+            }
+            asked.push(now);
+        }
+        let (exposure_ns, iso) = s.requested().expect("held");
+        assert_eq!(exposure_ns, 2_000_000);
+        assert!((1300..=1500).contains(&iso), "settled at {iso}");
+        assert!(most <= 1500, "overshot to ISO {most}");
     }
 
     #[test]
@@ -593,7 +646,7 @@ mod tests {
             t += 33;
         }
         assert!(s.holding(), "{:?}", s.take_events());
-        let events = s.take_events();
+        let events: Vec<String> = s.take_events().into_iter().filter(|e| e.starts_with("exposure")).collect();
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(events[0].starts_with("exposure: hold req 2500 us"), "{events:?}");
         assert_eq!(s.requested().map(|r| r.0), Some(2_000_000));

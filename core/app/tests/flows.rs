@@ -1893,9 +1893,7 @@ fn cells_too_small_to_read_bring_a_tip() {
 
 /// Large cells, but the camera's own exposure (a whole frame, 30 ms) blends a code faster than
 /// the camera (60 a second, as another Lumen Code sender may play) so that next to nothing
-/// decodes: the scan screen asks for a slower speed. (A code at 30 on a 30-frame camera is
-/// not used here: the simulation's two clocks never drift, where real ones put runs of
-/// captures on frame changes.)
+/// decodes: the scan screen asks for a slower speed.
 #[test]
 fn frames_lost_bring_a_slower_speed_tip() {
     use camera_sim::{Camera, Display, Lens, film, scanning_core};
@@ -1913,6 +1911,47 @@ fn frames_lost_bring_a_slower_speed_tip() {
         got.tip.as_deref(),
         Some("The camera is missing many of the code's frames. Choose Fast beside the code.")
     );
+}
+
+/// A laptop's code at Ultra (30 frames a second) on a Redmi K40 held upright: the camera films
+/// 30 a second too, reads its rows out over 32 ms and its clock drifts from the screen's, so
+/// every capture holds two sender frames, torn where the change crossed it, and the camera
+/// takes the exposure the core asks for six captures late. A 200 kB message (100 kB
+/// compressed) still arrives within two seconds, most of each capture read. Simulated
+/// (tests/support/camera.rs).
+#[test]
+fn a_code_as_fast_as_the_camera_reads_from_torn_captures() {
+    use camera_sim::{Camera, Display, Lens, film, scanning_core};
+    let mut lens = Lens::k40(4000, 2250, true, 20.0);
+    lens.steered = true;
+    assert!(lens.readout_ms > 0.9 * 1000.0 / 30.0, "the readout spans most of a sender frame");
+    let mut rng = camera_sim::Rng::new(7);
+    let big: Vec<u8> = (0..200_000).map(|_| b"0123456789abcdef"[(rng.next() % 16) as usize]).collect();
+    let mut display = Display::new(&big, (234, 112), 30.0);
+    let mut cam = Camera::new(lens, &display, 16);
+    let got = film(&scanning_core(), &mut cam, &mut display, 60, true);
+    assert!(got.complete_at.is_some(), "{got:?}");
+    assert!(got.share() > 0.6, "{got:?}");
+    assert_eq!(got.focus_runs, 1);
+}
+
+/// Something in front of the middle of a code: most of each frame's codewords fail, yet the
+/// message arrives. The focus is set on the code once and held: running it again would sweep
+/// the lens through a blur for nothing. (A code at Ultra on a 30-frame camera has each of its
+/// frames in one torn capture, and a Redmi K40 read 27–71 % of them while the message arrived.)
+#[test]
+fn a_code_that_arrives_keeps_its_focus() {
+    use camera_sim::{Camera, Display, Lens, film, scanning_core};
+    let mut lens = Lens::k40(1920, 1440, false, 2.0);
+    lens.cover = 0.34;
+    let mut rng = camera_sim::Rng::new(5);
+    let big: Vec<u8> = (0..900_000).map(|_| rng.next() as u8).collect();
+    let mut display = Display::new(&big, (234, 112), 20.0);
+    let mut cam = Camera::new(lens, &display, 15);
+    let got = film(&scanning_core(), &mut cam, &mut display, 120, false);
+    assert!(got.share() < 0.5, "{got:?}");
+    assert!(got.received > 300, "it arrives: {got:?}");
+    assert_eq!(got.focus_runs, 1, "{got:?}");
 }
 
 /// A frame read where the platform keeps it (`scan_planes`, by address) reads as the same

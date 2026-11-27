@@ -1,10 +1,12 @@
 //! A simulated phone camera filming a laptop's code through the phone's own scan path: for
 //! each camera size, the phone upright and on its side, and the web app's three speeds on a
 //! 1440 × 800 window, the camera pixels a cell, the share of codewords decoded, and the frames
-//! a small request takes. A simulation of the scanner's input (tests/support/camera.rs), not of
-//! a real lens.
+//! a small request takes. Then a Redmi K40 held upright at each speed with every capture torn
+//! (its 32 ms readout, its clock drifting from the screen's, the camera taking the exposure
+//! the core asks for six captures late), from eight phases between the two clocks. A
+//! simulation of the scanner's input (tests/support/camera.rs), not of a real lens.
 //!
-//!     cargo run --release -p airkeys-app --example camera_sim [quick]
+//!     cargo run --release -p airkeys-app --example camera_sim [quick] [torn]
 
 #[path = "../tests/support/camera.rs"]
 mod camera;
@@ -102,8 +104,73 @@ fn run(
     }
 }
 
+/// One reading of the 200 kB message by a K40 held upright whose exposure the core steers,
+/// from `phase` ms between the camera's clock and the sender's.
+fn torn(sender_fps: f64, phase: f64, seed: u64) -> camera::Filmed {
+    let mut lens = Lens::k40(4000, 2250, true, 20.0);
+    lens.steered = true;
+    let mut screen = Display::new(&large(), (234, 112), sender_fps);
+    let mut cam = Camera::new(lens, &screen, seed);
+    cam.phase_ms = phase;
+    film(&scanning_core(), &mut cam, &mut screen, 120, true)
+}
+
+fn torn_table(quick: bool) {
+    let phases = if quick { 4 } else { 8 };
+    let mut jobs = Vec::new();
+    for fps in [12.0, 20.0, 30.0] {
+        for p in 0..phases {
+            jobs.push((fps, p as f64 * 1000.0 / 30.0 / phases as f64));
+        }
+    }
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8);
+    let rows = std::sync::Mutex::new(Vec::new());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(&(fps, phase)) = jobs.get(i) else { break };
+                    rows.lock().unwrap().push((i, fps, phase, torn(fps, phase, 20 + i as u64)));
+                }
+            });
+        }
+    });
+    let mut rows = rows.into_inner().unwrap();
+    rows.sort_by_key(|r| r.0);
+    println!(
+        "\nSIMULATION, torn captures: a K40 upright at 4000×2250, 30 a second, readout 32 ms, its clock 0.3 % off the"
+    );
+    println!(
+        "screen's (which draws its rows over 14 ms), the exposure the core's, taken 6 captures late; the 200 kB message."
+    );
+    println!("Not a real lens.\n");
+    println!(
+        "| Speed | phase ms | decoded | each second | captures to finish 200 kB | focus runs | gain asked after 1 s, least–most |"
+    );
+    println!("|---|---|---|---|---|---|---|");
+    for (_, fps, phase, f) in rows {
+        let gains = f.gains.get(30..).unwrap_or(&[]);
+        println!(
+            "| {fps:.0} | {phase:.1} | {:.0} % | {} | {} | {} | {} |",
+            f.share() * 100.0,
+            f.range().map_or("–".into(), |(a, b)| format!("{:.0}–{:.0} %", a * 100.0, b * 100.0)),
+            f.complete_at.map_or("not within 120".into(), |n| format!("{n} ({:.1} s)", n as f64 / 30.0)),
+            f.focus_runs,
+            match (gains.iter().min(), gains.iter().max()) {
+                (Some(a), Some(b)) => format!("{a}–{b}"),
+                _ => "–".into(),
+            }
+        );
+    }
+}
+
 fn main() {
     let quick = std::env::args().any(|a| a == "quick");
+    if std::env::args().any(|a| a == "torn") {
+        return torn_table(quick);
+    }
     let mut jobs = Vec::new();
     for size in SIZES {
         for upright in [true, false] {
@@ -159,4 +226,5 @@ fn main() {
             r.ms.1
         );
     }
+    torn_table(quick);
 }

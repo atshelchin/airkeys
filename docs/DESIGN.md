@@ -278,6 +278,17 @@ Chrome). So:
   1 and 2 ms at ISO 800 to 6400, for half a minute, at 30 frames a second); it reports the
   new settings some frames after they are asked for, so what it reports is held against what
   was asked only ten frames after a change, and only a second of mismatch counts as a refusal.
+  For the same reason the brightness is measured only on captures that report the exposure
+  and the sensitivity last asked for (within 4 %; the shell matches each frame to its own
+  capture result by timestamp), as the Lumen Code app does: measured on the captures before,
+  a camera six frames late kept the gain swinging between ISO 900 and 1700 for good
+  (`the_gain_is_metered_on_captures_taken_with_it`). A camera that never reports them is
+  measured once a second.
+- **Focus.** Set on the code when it appears and held. It runs again only when the code has
+  read badly for two seconds: under half of a frame's codewords *and* nothing new of the
+  message, as the Lumen Code app judges it. A code at Ultra on a 30-frame camera has each of
+  its frames in one capture, torn by the frame change, and reads under half of some captures
+  while it arrives; every new run sweeps the lens through a blur.
 - **Frame rate.** Steady at 30 where the camera has a fixed range; 60 while the sender plays
   16 frames a second or more, where the camera offers it at that size (the K40 does not).
 - **Tips.** When a code is located but reads badly, the scan screen says what helps. Cells

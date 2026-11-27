@@ -46,6 +46,11 @@ message changes.
   row with Done. Codes use 16 % parity at every speed (the phone used 22 %), and the phone's
   plays at up to 20 frames a second by default (it played 10). Both sides draw frames on the
   display's refresh, built ahead.
+- While it reads a code the phone measures the code's brightness only on captures taken with
+  the exposure and gain it last asked for (a camera takes new ones some frames late), so the
+  gain no longer swings while the camera catches up; and it keeps the focus while a code's
+  message arrives, where it focused again whenever a capture read under half of its
+  codewords, as at Ultra a 30-frame camera's torn captures do. Both as the Lumen Code app does.
 - The phone reads camera frames where the camera keeps them, without copying them (it copied
   every frame three times). Lumen Code (Rust) moves to its 1.0 commit, whose scanner reads
   camera frames about four times faster; the codes are unchanged.

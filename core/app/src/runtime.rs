@@ -282,8 +282,9 @@ impl AirkeysCore {
         }
     }
 
-    /// What happened to the camera's exposure since last asked (each hold, each release and
-    /// why), one line each, for a debug log; empty while nothing is read.
+    /// What happened to the camera's exposure and focus since last asked (each hold, each
+    /// release, each focus run and why), one line each, for a debug log; empty while nothing is
+    /// read.
     pub fn camera_events(&self) -> Vec<String> {
         lock(&self.recv).as_mut().map(|r| r.steer.take_events()).unwrap_or_default()
     }
