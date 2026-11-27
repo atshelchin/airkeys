@@ -1,11 +1,6 @@
 # macOS
 .DS_Store
 
-# Xcode
-xcuserdata/
-*.xcuserstate
-DerivedData/
-
 # Rust
 target/
 
@@ -17,7 +12,7 @@ node_modules/
 .claude/settings.local.json
 
 # Build outputs — generated bindings, native libraries, app builds — are ignored next to where
-# they are made: app-android/Airkeys/.gitignore, app-ios/.gitignore, app-web/airkeys.app/.gitignore.
+# they are made: app-android/Airkeys/.gitignore, app-web/airkeys.app/.gitignore.
 
 # The brief this repository was first built from: notes, superseded by docs/
 /draft.md

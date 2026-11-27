@@ -7,10 +7,10 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/mondaylabsltd/airkeys",
+		"url": "https://github.com/atshelchin/airkeys",
 		"directory": "app-web/airkeys.app"
 	},
-	"homepage": "https://github.com/mondaylabsltd/airkeys/tree/main/app-web/airkeys.app#readme",
+	"homepage": "https://github.com/atshelchin/airkeys/tree/main/app-web/airkeys.app#readme",
 	"engines": {
 		"node": ">=22.12"
 	},

@@ -1,21 +1,21 @@
 # Airkeys
 
-[![CI](https://github.com/mondaylabsltd/airkeys/actions/workflows/ci.yml/badge.svg)](https://github.com/mondaylabsltd/airkeys/actions/workflows/ci.yml)
+[![CI](https://github.com/atshelchin/airkeys/actions/workflows/ci.yml/badge.svg)](https://github.com/atshelchin/airkeys/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Protocol v1](https://img.shields.io/badge/protocol-v1-orange.svg)](docs/PROTOCOL.md)
 
-A cold wallet for a phone that stays offline. It gives the online world addresses, never an
-account's public key, so an account's key stays unknown until the account spends.
+A cold wallet for an Android phone that stays offline. It gives the online world addresses,
+never an account's public key, so an account's key stays unknown until the account spends.
 
 > [!WARNING]
 > Airkeys is young (0.x) and has had no third-party audit. Try it with small amounts first,
 > keep your recovery phrase backed up independently, and read [what is and is not
 > verified](docs/DESIGN.md#what-is-verified).
 
-![The phone app: welcome, accounts, reviewing a transfer, the code for the web app, and what it says](docs/img/phone.jpg)
+![The Android app: welcome, accounts, reviewing a transfer, and the code for the web app](docs/img/phone.jpg)
 
-- **Phone apps** (Android, iOS) hold your recovery phrase in memory only, refuse to run while
-  any radio is on, and sign a transfer only after showing every recipient, amount and fee.
+- **Android app** holds your recovery phrase in memory only, refuses to run while any radio is
+  on, and signs a transfer only after showing every recipient, amount and fee.
 - **Passkeys**: to a [SignThis](docs/PROTOCOL.md#9--passkeys--signthis-page--phone) signing page the
   phone is also a security key, with passkeys computed from the phrase and a nickname. As with
   any security key, it signs a hash it cannot read: what is signed is what that page shows, so
@@ -34,6 +34,25 @@ testnets, and any chain you add).
 
 ![The web app: the total, split into Bunker and Exposed, and a transfer request shown to the phone](docs/img/web.jpg)
 
+## Install
+
+Airkeys is free and in no app store. Each [release](https://github.com/atshelchin/airkeys/releases)
+has `airkeys-android.apk`, for Android 8 or later, signed with the Airkeys release key. The SHA-256
+digest of its signing certificate is
+
+```
+(published with the first release)
+```
+
+Install it, and every update, with the phone offline: on a computer, check the download
+(`sha256sum -c airkeys-android.apk.sha256`; `apksigner verify --print-certs airkeys-android.apk`
+prints the digest above), then copy it to the phone over USB and open it in Files, or run
+`adb install -r airkeys-android.apk`. Android installs an update only when it carries the same
+certificate.
+
+There is no iPhone version: an offline phone has to take its updates offline too, and an iPhone
+gets its apps over the network, from the App Store.
+
 ## Why
 
 A quantum computer that breaks elliptic curves can recover a private key from its public key.
@@ -46,19 +65,17 @@ fresh account in the same signing. See [Design](docs/DESIGN.md).
 
 ```
 docs/            PROTOCOL.md (the wire protocol), DESIGN.md (decisions, threat model, limits),
-                 RECOVERY.md (getting your funds back without Airkeys)
+                 RECOVERY.md (getting your funds back without Airkeys), RELEASING.md
 registry/        networks.json — chains and tokens, shared by the phone's core and the web app
-core/            Rust, shared by iOS and Android: every decision and computation
+core/            Rust: every decision and computation
   wallet/          keys, addresses, transactions, protocol checks — pure functions
   app/             the Crux app (every screen and rule) + the runtime the shells call (uniffi)
   e2e/             signing and recovery checked against Bitcoin Core and an Ethereum fork
 app-android/     Jetpack Compose shell
-app-ios/         SwiftUI shell
 app-web/         SvelteKit static site: landing page, web app, browser extension
-store/           store listings, review notes, screenshots, and how a release is made
 ```
 
-The shells draw the core's view and do what it asks (camera, screen). Every decision, such as
+The Android shell draws the core's view and does what it asks (camera, screen). Every decision, such as
 which screen comes next, what it says and what may be signed, is made in `core/`.
 
 ## Build
@@ -67,9 +84,8 @@ which screen comes next, what it says and what may be signed, is made in `core/`
 |---|---|---|
 | Core tests | Rust (pinned in `core/rust-toolchain.toml`) | `cd core && cargo test --workspace --release` |
 | Android app | JDK 17 and 21, Android SDK + NDK, `cargo install cargo-ndk` | `cd app-android/Airkeys && ./gradlew :app:assembleRelease` |
-| iOS app | Apple silicon, Xcode 26, `brew install xcodegen` | `core/scripts/build-ios.sh && cd app-ios && xcodegen && open Airkeys.xcodeproj` |
 | Web app | [bun](https://bun.sh) (or npm) | `cd app-web/airkeys.app && bun install && bun run build` → `.svelte-kit/cloudflare/` |
-| Browser extension | the same | `bun run extension` → `extension/` (load unpacked); each [release](https://github.com/mondaylabsltd/airkeys/releases) has it built |
+| Browser extension | the same | `bun run extension` → `extension/` (load unpacked); each [release](https://github.com/atshelchin/airkeys/releases) has it built |
 
 airkeys.app runs on Cloudflare Workers (`bun run deploy`). Every page is prerendered, so to
 self-host the web app, copy `.svelte-kit/cloudflare/` without `_worker.js` to any static host
@@ -77,8 +93,9 @@ over HTTPS (the camera needs it), and point its chain endpoints (in Settings) at
 
 ## Verification
 
-CI runs the core, web and Android checks on every pull request; [CONTRIBUTING.md](CONTRIBUTING.md#checks)
-lists them with the iOS tests. End-to-end checks run against Bitcoin Core regtest, an Ethereum
+CI runs the core, web and Android checks on every pull request, and the Android protections on
+an emulator when the app or the core changes; [CONTRIBUTING.md](CONTRIBUTING.md#checks) lists
+them. End-to-end checks run against Bitcoin Core regtest, an Ethereum
 mainnet fork and the whole system in Chrome ([core/README.md](core/README.md),
 [app-web/airkeys.app/README.md](app-web/airkeys.app/README.md)).
 [What is verified](docs/DESIGN.md#what-is-verified) says what each check proves and what is

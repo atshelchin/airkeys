@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { en, zh, type Content } from './content';
-import { site } from './site';
+import { en, zh } from './content';
+import { android } from './site';
 
 /** The shape of a value: arrays by length, objects by keys, strings as "s". */
 function shape(v: unknown): unknown {
@@ -15,18 +15,17 @@ describe('the landing page', () => {
 		expect(shape(zh)).toEqual(shape(en));
 	});
 
-	it('gives one price, everywhere it is named', () => {
-		for (const c of [en, zh] as Content[]) {
-			expect(c.pricing.store.price).toBe(site.price);
-			expect(c.cta.text).toContain(site.price);
-		}
-		expect(site.price).toBe('US$29.99');
+	it('downloads the file a release attaches', async () => {
+		const { readFileSync } = await import('node:fs');
+		const workflow = readFileSync('../../.github/workflows/release.yml', 'utf8');
+		const file = android.download.split('/').pop()!;
+		expect(workflow).toContain(`out/${file} `);
 	});
 
 	it('links to repository files that exist', async () => {
 		const { existsSync } = await import('node:fs');
 		const paths = [en, zh].flatMap((c) => [
-			c.pricing.build.guide,
+			c.download.build.guide,
 			...c.open.items.flatMap((i) => (i.link ? [i.link.path] : []))
 		]);
 		for (const p of paths) expect(existsSync(`../../${p.split('#')[0]}`), p).toBe(true);

@@ -19,7 +19,7 @@ for a in $ABIS; do TARGETS="$TARGETS -t $a"; done
 
 cd "$CORE"
 # No path of this machine in the libraries: builds are the same anywhere, and say nothing about
-# who built them. 16 KB pages: Android 15+ devices, required by Google Play.
+# who built them. 16 KB pages: Android 15+ devices.
 REMAP="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$(rustc --print sysroot)=/rustc --remap-path-prefix=$CORE=/airkeys/core"
 PAGE16K="-C link-arg=-Wl,-z,max-page-size=16384"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS:-} $REMAP $PAGE16K"

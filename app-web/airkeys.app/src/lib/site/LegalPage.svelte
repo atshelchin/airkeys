@@ -51,7 +51,7 @@
 	<section>
 		<h2>{legal.ui.contact}</h2>
 		<p>
-			{site.company} · {legal.ui.contactText}
+			{site.operator.name} · {legal.ui.contactText}
 			<a href="mailto:{site.email}" rel="external">{site.email}</a>
 		</p>
 	</section>
@@ -70,7 +70,9 @@
 			aria-current={path === 'privacy' ? 'page' : undefined}>{legal.ui.privacy}</a
 		>
 		· <a href={site.repository} rel="external">GitHub</a>
-		<p class="company">© 2026 {site.company}</p>
+		<p class="operator">
+			© 2026 <a href={site.operator.url} rel="external">{site.operator.name}</a>
+		</p>
 	</div>
 </footer>
 
@@ -150,7 +152,7 @@
 		font-size: 14px;
 		color: var(--faint);
 	}
-	.company {
+	.operator {
 		margin-top: 8px;
 		color: var(--faint);
 	}

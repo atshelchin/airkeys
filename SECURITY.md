@@ -5,10 +5,10 @@ fix it before it is made public.
 
 ## Reporting a vulnerability
 
-Email **hello@mondaylabs.ltd** with "Airkeys security" in the subject, or use GitHub's private
+Email **hi@shelchin.com** with "Airkeys security" in the subject, or use GitHub's private
 reporting: **Security → Report a vulnerability** on
-[mondaylabsltd/airkeys](https://github.com/mondaylabsltd/airkeys/security/advisories/new),
-not a public issue. Airkeys is made by MONDAY LABS LTD.
+[atshelchin/airkeys](https://github.com/atshelchin/airkeys/security/advisories/new),
+not a public issue. Airkeys is made by Shelchin ([github.com/atshelchin](https://github.com/atshelchin)), an independent developer.
 
 Include what you found, how to reproduce it (a request message, a code screenshot, the steps on
 the phone) and what an attacker gains. **Never send a recovery phrase that holds funds.** Use

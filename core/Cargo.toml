@@ -1,7 +1,7 @@
 # The Airkeys core: everything the phone decides and computes.
 #
 #   wallet   keys, addresses, transactions, the wire protocol — pure functions, no I/O
-#   app      the Crux app (screens, flows) and the runtime the iOS and Android shells drive
+#   app      the Crux app (screens, flows) and the runtime the Android shell drives
 #   bindgen  uniffi's binding generator; build time only, never linked into an app
 [workspace]
 resolver = "3"
@@ -14,8 +14,8 @@ edition = "2024"
 license = "MIT"
 # crux_core 0.20 needs 1.90; the toolchain the apps are built with is pinned in rust-toolchain.toml
 rust-version = "1.90"
-repository = "https://github.com/mondaylabsltd/airkeys"
-homepage = "https://github.com/mondaylabsltd/airkeys"
+repository = "https://github.com/atshelchin/airkeys"
+homepage = "https://github.com/atshelchin/airkeys"
 publish = false
 
 [workspace.dependencies]

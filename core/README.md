@@ -1,8 +1,8 @@
 # core
 
-The Rust code shared by the iOS and Android apps. Everything that decides is here: keys,
-addresses, transactions, the protocol's checks, which screen comes next and what it says about
-the wallet and a request. The shells draw it and operate the camera and screen.
+The Rust code of the Android app. Everything that decides is here: keys, addresses,
+transactions, the protocol's checks, which screen comes next and what it says about the wallet
+and a request. The Kotlin shell draws it and operates the camera and screen.
 
 ```
 wallet/    airkeys-wallet: pure functions, no I/O
@@ -21,9 +21,9 @@ app/       airkeys-app (lib `airkeys`): the Crux app + the runtime the shells ca
   view, ops  what crosses the FFI: screens, actions, requests
   runtime    AirkeysCore: dispatch / scan camera frames / code frames to show (Lumen Code, QR)
   sight      where the code is in the camera picture: the outline the scan screen draws
-bindgen/   the uniffi-bindgen binary (Kotlin, Swift)
+bindgen/   the uniffi-bindgen binary (Kotlin)
 e2e/       signing and recovery checked against real chain software (Node)
-scripts/   build-android.sh, build-ios.sh
+scripts/   build-android.sh
 ```
 
 Dependencies are few and widely used: RustCrypto (`k256`, `p256`, `sha2`, `sha3`, `hmac`,
@@ -64,6 +64,5 @@ Run them from `core/` with Node 18 or later: `node e2e/evm.mjs`.
 
 ## Apps
 
-`scripts/build-android.sh` (run by Gradle) and `scripts/build-ios.sh` (run by hand after a
-change here) build the libraries and generate the Kotlin and Swift bindings; see the apps'
-READMEs.
+`scripts/build-android.sh`, run by Gradle, builds the libraries and generates the Kotlin
+bindings; see [app-android/README.md](../app-android/README.md).

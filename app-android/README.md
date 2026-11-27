@@ -39,7 +39,8 @@ Release builds are signed with your key when `airkeysKeystore`, `airkeysKeystore
 `airkeysKeyAlias` and `airkeysKeyPassword` are set in `~/.gradle/gradle.properties` (or as
 `AIRKEYS_KEYSTORE`, `AIRKEYS_KEYSTORE_PASSWORD`, `AIRKEYS_KEY_ALIAS`, `AIRKEYS_KEY_PASSWORD`);
 without them the APK is unsigned. R8 is off so the bytecode stays as written, which is easier
-to audit.
+to audit. Official releases are built and signed by `.github/workflows/release.yml`
+([docs/RELEASING.md](../docs/RELEASING.md)).
 
 ## Testing
 
@@ -61,3 +62,7 @@ adb shell svc wifi disable
 adb shell cmd bluetooth_manager disable
 adb shell settings put global wifi_scan_always_enabled 0   # Wi-Fi scanning keeps the radio active
 ```
+
+`scripts/check-protections.sh` checks the protections airkeys.app names on an emulator (CI:
+`.github/workflows/android.yml`); `scripts/capture-screens.sh` takes the screenshots the site
+and the README show.

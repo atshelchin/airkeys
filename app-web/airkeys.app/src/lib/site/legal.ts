@@ -35,9 +35,9 @@ export const en: Legal = {
 	},
 	terms: {
 		title: 'Terms of Service',
-		description: 'The terms for using the Airkeys phone apps and the Airkeys web companion.',
-		updated: 'Last updated: 27 October 2026',
-		intro: `Airkeys is made by ${site.company} (“we”). These terms cover the Airkeys phone apps for Android and iPhone, the Airkeys web companion at airkeys.app and as a browser extension, and this website (together, “Airkeys”). By using Airkeys you accept them. If you do not, do not use Airkeys.`,
+		description: 'The terms for using the Airkeys Android app and the Airkeys web companion.',
+		updated: 'Last updated: 27 November 2026',
+		intro: `Airkeys is made by ${site.operator.name}, an independent developer (${site.operator.url.replace('https://', '')}; “we”). These terms cover the Airkeys Android app, the Airkeys web companion at airkeys.app and as a browser extension, and this website (together, “Airkeys”). By using Airkeys you accept them. If you do not, do not use Airkeys.`,
 		sections: [
 			{
 				title: 'What Airkeys is',
@@ -59,13 +59,13 @@ export const en: Legal = {
 				title: 'Licence',
 				paragraphs: [
 					'The source code of Airkeys is published under the MIT License, which governs the code itself. You may build, use and modify it under that licence.',
-					'Builds of the phone apps bought from Google Play or the App Store are licensed to you for personal use under these terms and the store’s own terms. The names “Airkeys” and its logo identify the official builds; do not use them in a way that suggests a build of yours is ours.'
+					'The official build of the Android app is the APK attached to the releases of the Airkeys repository on GitHub, signed with the Airkeys release key. The names “Airkeys” and its logo identify the official builds; do not use them in a way that suggests a build of yours is ours.'
 				]
 			},
 			{
-				title: 'Purchases',
+				title: 'Price',
 				paragraphs: [
-					`The phone apps cost ${site.price} once on Google Play and the App Store, each store showing the price in your currency. Payment, refunds and receipts are handled by the store under its own terms; we never see your payment details. Android and iPhone are bought separately. The web companion and building from source are free.`
+					'Airkeys is free: the Android app, the web companion and the browser extension. Nothing in it is sold.'
 				]
 			},
 			{
@@ -96,7 +96,7 @@ export const en: Legal = {
 			{
 				title: 'Limitation of liability',
 				paragraphs: [
-					'To the fullest extent the law allows, we are not liable for any indirect, incidental, special or consequential loss, or for any loss of funds, keys, data or profits, arising from your use of Airkeys or your inability to use it, including mistakes in transfers you signed and the actions of third-party services. Where the law does not allow this exclusion, our total liability is limited to the amount you paid for the app.',
+					'To the fullest extent the law allows, we are not liable for any indirect, incidental, special or consequential loss, or for any loss of funds, keys, data or profits, arising from your use of Airkeys or your inability to use it, including mistakes in transfers you signed and the actions of third-party services. Where the law does not allow this exclusion, our total liability is limited to the amount you paid us for Airkeys.',
 					'Nothing in these terms limits rights that consumer law gives you and that cannot be waived.'
 				]
 			},
@@ -117,15 +117,15 @@ export const en: Legal = {
 	privacy: {
 		title: 'Privacy Policy',
 		description:
-			'What Airkeys collects: the phone apps and the web companion nothing about you; the website counts visits.',
-		updated: 'Last updated: 27 October 2026',
-		intro: `Airkeys is made by ${site.company} (“we”). It is built to know as little as possible. The phone apps and the web companion have no accounts, analytics, advertising or tracking, and we never receive your recovery phrase, your keys or your addresses. This website counts visits. This policy explains what each part of Airkeys handles, and where it goes.`,
+			'What Airkeys collects: the Android app and the web companion nothing about you; the website counts visits.',
+		updated: 'Last updated: 27 November 2026',
+		intro: `Airkeys is made by ${site.operator.name}, an independent developer (${site.operator.url.replace('https://', '')}; “we”). It is built to know as little as possible. The Android app and the web companion have no accounts, analytics, advertising or tracking, and we never receive your recovery phrase, your keys or your addresses. This website counts visits. This policy explains what each part of Airkeys handles, and where it goes.`,
 		sections: [
 			{
-				title: 'The phone apps',
+				title: 'The Android app',
 				paragraphs: [
-					'The phone apps work only while every radio is off, and send nothing anywhere: the Android app does not even have the permission to use the internet. Your recovery phrase and passphrase stay in the phone’s memory while the wallet is open and are wiped when you close it; nothing is written to the phone’s storage or included in backups.',
-					'The camera reads codes — the web companion’s, or a SeedQR — on the phone itself. Images are not stored and never leave the phone. On iPhone, Airkeys asks for Bluetooth permission only to check that Bluetooth is off; it never uses Bluetooth.',
+					'The Android app works only while every radio is off, and sends nothing anywhere: it does not even have the permission to use the internet. Your recovery phrase and passphrase stay in the phone’s memory while the wallet is open and are wiped when you close it; nothing is written to the phone’s storage or included in backups.',
+					'The camera reads codes — the web companion’s, or a SeedQR — on the phone itself. Images are not stored and never leave the phone.',
 					'Codes the phone shows carry addresses and signed transactions, never a key. You choose which accounts to show.'
 				]
 			},
@@ -145,9 +145,9 @@ export const en: Legal = {
 				]
 			},
 			{
-				title: 'App stores and payments',
+				title: 'Downloads',
 				paragraphs: [
-					'If you buy the phone app, Google Play or the App Store processes your payment and handles your account under their own privacy policies. They send us the sales reports every developer receives, which may include your country or region and the order details, but never your payment details or anything about your wallet.'
+					'The Android app and the browser extension are downloaded from GitHub, which handles those requests under its own privacy statement. Airkeys is in no app store and takes no payment.'
 				]
 			},
 			{
@@ -171,7 +171,7 @@ export const en: Legal = {
 			{
 				title: 'Changes',
 				paragraphs: [
-					'If what Airkeys handles changes, we update this policy and the date at the top. The source code is public, so you can always check what the apps actually do.'
+					'If what Airkeys handles changes, we update this policy and the date at the top. The source code is public, so you can always check what Airkeys actually does.'
 				]
 			}
 		]
@@ -189,9 +189,9 @@ export const zh: Legal = {
 	},
 	terms: {
 		title: '服务条款',
-		description: '使用 Airkeys 手机 App 和 Airkeys 网页助手的条款。',
-		updated: '最后更新：2026 年 10 月 27 日',
-		intro: `Airkeys 由 ${site.company}（下称“我们”）开发。本条款适用于 Android 和 iPhone 上的 Airkeys 手机 App、airkeys.app 上的 Airkeys 网页助手及其浏览器扩展，以及本网站（合称“Airkeys”）。使用 Airkeys 即表示你接受本条款；如不接受，请不要使用。`,
+		description: '使用 Airkeys Android App 和 Airkeys 网页助手的条款。',
+		updated: '最后更新：2026 年 11 月 27 日',
+		intro: `Airkeys 由个人开发者 ${site.operator.name}（${site.operator.url.replace('https://', '')}，下称“我们”）开发。本条款适用于 Airkeys Android App、airkeys.app 上的 Airkeys 网页助手及其浏览器扩展，以及本网站（合称“Airkeys”）。使用 Airkeys 即表示你接受本条款；如不接受，请不要使用。`,
 		sections: [
 			{
 				title: 'Airkeys 是什么',
@@ -213,14 +213,12 @@ export const zh: Legal = {
 				title: '许可',
 				paragraphs: [
 					'Airkeys 的源代码以 MIT 许可证发布，代码本身受该许可证约束；你可以按该许可证编译、使用和修改它。',
-					'从 Google Play 或 App Store 购买的手机 App，按本条款和商店自身的条款授权你个人使用。“Airkeys”名称及其标志代表官方版本；请勿以让人误以为你的版本是官方版本的方式使用它们。'
+					'Android App 的官方版本，是 GitHub 上 Airkeys 仓库各个发布版本附带的、用 Airkeys 发布密钥签名的 APK。“Airkeys”名称及其标志代表官方版本；请勿以让人误以为你的版本是官方版本的方式使用它们。'
 				]
 			},
 			{
-				title: '购买',
-				paragraphs: [
-					`手机 App 在 Google Play 和 App Store 一次性售价 ${site.price}，商店会按你所在地区的货币显示。付款、退款和收据由商店按其自身条款处理，我们从不接触你的支付信息。Android 和 iPhone 需分别购买。网页助手和从源码编译都是免费的。`
-				]
+				title: '价格',
+				paragraphs: ['Airkeys 免费：Android App、网页助手和浏览器扩展都是。其中没有任何付费内容。']
 			},
 			{
 				title: '第三方服务',
@@ -250,7 +248,7 @@ export const zh: Legal = {
 			{
 				title: '责任限制',
 				paragraphs: [
-					'在法律允许的最大范围内，对于因你使用或无法使用 Airkeys 而产生的任何间接、附带、特殊或后果性损失，或资产、密钥、数据或利润的损失，包括你所签署转账中的错误以及第三方服务的行为，我们不承担责任。法律不允许此类免责时，我们的全部责任以你为 App 支付的金额为限。',
+					'在法律允许的最大范围内，对于因你使用或无法使用 Airkeys 而产生的任何间接、附带、特殊或后果性损失，或资产、密钥、数据或利润的损失，包括你所签署转账中的错误以及第三方服务的行为，我们不承担责任。法律不允许此类免责时，我们的全部责任以你为 Airkeys 向我们支付的金额为限。',
 					'本条款不限制消费者保护法赋予你且不可放弃的权利。'
 				]
 			},
@@ -270,15 +268,15 @@ export const zh: Legal = {
 	},
 	privacy: {
 		title: '隐私政策',
-		description: 'Airkeys 收集什么：手机 App 和网页助手不收集任何关于你的信息；网站统计访问量。',
-		updated: '最后更新：2026 年 10 月 27 日',
-		intro: `Airkeys 由 ${site.company}（下称“我们”）开发，设计原则是尽可能少知道。手机 App 和网页助手没有账户体系，也没有任何统计分析、广告或追踪，我们从不接收你的助记词、密钥或地址。本网站会统计访问量。本政策说明 Airkeys 的每个部分会处理什么，以及这些信息去往何处。`,
+		description: 'Airkeys 收集什么：Android App 和网页助手不收集任何关于你的信息；网站统计访问量。',
+		updated: '最后更新：2026 年 11 月 27 日',
+		intro: `Airkeys 由个人开发者 ${site.operator.name}（${site.operator.url.replace('https://', '')}，下称“我们”）开发，设计原则是尽可能少知道。Android App 和网页助手没有账户体系，也没有任何统计分析、广告或追踪，我们从不接收你的助记词、密钥或地址。本网站会统计访问量。本政策说明 Airkeys 的每个部分会处理什么，以及这些信息去往何处。`,
 		sections: [
 			{
-				title: '手机 App',
+				title: 'Android App',
 				paragraphs: [
-					'手机 App 只在所有无线模块关闭时工作，不向任何地方发送任何内容：Android 版甚至没有联网权限。助记词和密码短语在钱包打开期间只保存在手机内存中，关闭时即被清除；不会写入手机存储，也不会进入备份。',
-					'摄像头在手机本地读取动态码（网页助手的，或 SeedQR）。图像不会保存，也从不离开手机。在 iPhone 上，Airkeys 申请蓝牙权限只是为了确认蓝牙已关闭，从不使用蓝牙。',
+					'Android App 只在所有无线模块关闭时工作，不向任何地方发送任何内容：它甚至没有联网权限。助记词和密码短语在钱包打开期间只保存在手机内存中，关闭时即被清除；不会写入手机存储，也不会进入备份。',
+					'摄像头在手机本地读取动态码（网页助手的，或 SeedQR）。图像不会保存，也从不离开手机。',
 					'手机显示的动态码只包含地址和已签名的交易，从不包含密钥。显示哪些账户由你选择。'
 				]
 			},
@@ -298,9 +296,9 @@ export const zh: Legal = {
 				]
 			},
 			{
-				title: '应用商店与支付',
+				title: '下载',
 				paragraphs: [
-					'如果你购买手机 App，付款和你的账户由 Google Play 或 App Store 按其各自的隐私政策处理。商店会向我们提供所有开发者都会收到的销售报告，其中可能包含你所在的国家或地区以及订单信息，但从不包含你的支付信息，也不包含任何与你的钱包有关的内容。'
+					'Android App 和浏览器扩展从 GitHub 下载，这些请求由 GitHub 按其自身的隐私声明处理。Airkeys 不在任何应用商店上架，也不收取任何费用。'
 				]
 			},
 			{
@@ -320,7 +318,7 @@ export const zh: Legal = {
 			{
 				title: '变更',
 				paragraphs: [
-					'如果 Airkeys 处理的内容发生变化，我们会更新本政策及页首日期。源代码是公开的，你随时可以核实 App 实际做了什么。'
+					'如果 Airkeys 处理的内容发生变化，我们会更新本政策及页首日期。源代码是公开的，你随时可以核实 Airkeys 实际做了什么。'
 				]
 			}
 		]

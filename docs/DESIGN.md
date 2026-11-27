@@ -88,7 +88,7 @@ trust (its own DEPLOY.md says how to check one).
   gives another valid key. The phone refuses a nickname that gives none of the passkeys a
   request names, and asks for it twice when creating.
 - A nickname is 1–32 characters `a`–`z` and `0`–`9`, and nothing is normalised: it is spelled
-  one way on every keyboard and hides no invisible or look-alike character, so both phones, and
+  one way on every keyboard and hides no invisible or look-alike character, so the phone, and
   any later tool, compute the same key from it. The core turns typed `A`–`Z` into `a`–`z` and
   refuses anything else; it never strips or maps a character.
 
@@ -160,15 +160,10 @@ A switch is not proof, so a radio switched off but seen working counts as "still
 - **Wi-Fi**: off, and not scanning in the background ("Wi-Fi scanning" with Location on keeps
   the radio searching).
 
-On Android, each row that is not off opens the system screen that turns it off; for "still
+Each row that is not off opens the system screen that turns it off; for "still
 active", the Location scanning screen, which holds both scanning switches. None of this needs a
 permission; reading scan results or nearby Bluetooth devices would need "Nearby devices",
 whose prompt (find and locate nearby devices) has no place in a cold wallet.
-
-iOS has no public API for the Wi-Fi radio. The app sees Wi-Fi when a Wi-Fi interface exists,
-the cellular radio when it is registered on a network, Bluetooth through CoreBluetooth (a
-one-time permission; until granted, Bluetooth counts as on), and any network through
-NWPathMonitor. Unknown counts as on.
 
 ### Typing a phrase
 The phrase is typed into one field. Finished words are completed from their first letters (each
@@ -179,22 +174,30 @@ unknown words; tapping one selects it for retyping. No autocorrect or keyboard l
 blocks screenshots while a phrase is shown.
 
 ### Choosing an account
-On the home screen a wheel like the iOS Timer's picks the account, #0 to #99, with a haptic tick
-per number passed; the account is chosen when the wheel rests. iOS uses the system wheel;
-Android draws the same drum in Compose, ticking with `SEGMENT_FREQUENT_TICK` (Android 14+) or
-`CLOCK_TICK`. The core owns the range and ignores anything outside it. Connect shows one account
-or, by default, all 100 (200 addresses across both networks).
+On the home screen a wheel picks the account within a page of 100 (#0 to #99, #100 to #199, up
+to #9999), with a haptic tick per number passed; the account is chosen when the wheel rests. It
+is a drum drawn in Compose, ticking with `SEGMENT_FREQUENT_TICK` (Android 14+) or `CLOCK_TICK`.
+The core owns the range and ignores anything outside it. Connect shows one account or, by
+default, the wheel's page of 100 (200 addresses across both networks).
 
-### One core, thin shells
+### One core, a thin shell
 `core/app` is a [Crux](https://github.com/redbadger/crux) app: events in, a view model and
 requests out, no I/O. Every decision (which screen, what is allowed, what may be signed) and all
-text about the wallet, requests and checks come from it, so iOS and Android cannot disagree;
-the shells add only fixed labels and explanations, identical on both. Lumen Code (sending and
+text about the wallet, requests and checks come from it; the Android shell adds only fixed
+labels and explanations. Lumen Code (sending and
 receiving) and QR decoding run in Rust, and every call is answered synchronously, without
 callbacks or threads. Platform requests (camera on, keep screen on, block screenshots, haptics)
 are notifications derived by one function from the current screen, so no path can leave the
-camera on or a phrase unprotected. The shells are about 1,400 lines of Swift and 1,800 of
-Kotlin.
+camera on or a phrase unprotected. The shell is about 2,000 lines of Kotlin.
+
+### Android only, as an APK
+An offline phone has to take its updates offline too. Android installs a signed APK from a file
+or over USB with every radio off, and installs an update over the app only when it carries the
+same signing certificate, so the release key decides what may replace Airkeys. An iPhone gets
+its apps over the network, from the App Store; it has no general way to install one from a
+file. Airkeys is therefore an Android app only, attached to each GitHub release as a signed APK
+with its SHA-256, and is in no app store. The certificate's digest is published in the README
+and on airkeys.app, so the first install can be checked; Android enforces it for every update.
 
 ### The channel
 [Lumen Code](https://github.com/atshelchin/lumen-code) (fountain-coded colour codes, MIT, pinned
@@ -289,12 +292,12 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | Recovery without Airkeys | Each RECOVERY.md recipe (Bitcoin Core 31.1, `cast` 1.5, the root-key script as printed) derives the phone's addresses for three accounts per network, with and without a passphrase; a Bitcoin Core wallet from the descriptor sweeps coins on regtest (`e2e/recovery.mjs`) |
 | Every refusal in PROTOCOL §7 | One check each across the e2e scripts and unit tests (wrong wallet, checksum, dust, fee attack, nonce gap, token metadata, …) |
 | A separate review pass | Not a third-party audit: a second, adversarial review of the core, the protocol and the web app's parser and builders: signing re-verified with libsecp256k1 and alloy; no panic in 229,000 mutated camera frames or 3,000 crafted code packets. Findings, each fixed with a test (`wallet/tests/adversarial.rs`, `scripts/chains/bitcoin.ts`, `web.test.ts`): a crash and a minutes-long hang from crafted addresses, paying `from` back under another spelling, fee warnings weighed against change, an underpaying Bitcoin build, a decimal comma read as a thousands separator, layer-2 fees |
-| A real camera, both ways | A Redmi K40 read a request from a MacBook's screen in about 3 s (15 frames/s, ~11 ms per frame), exactly as sent. In the web app, the MacBook's 1080p FaceTime HD camera read all 100 accounts (200 addresses) from the K40's full-screen code, hand-held under glare, a second after first seeing it. An offline iPhone 15 Pro (iOS 26.5.2) read and signed a request from the MacBook's screen; the MacBook read the reply in 0.3 s, its two transactions byte for byte the K40's for the same request |
-| The air gap on real phones | Redmi K40: MIUI's half-on Bluetooth (the API alone said off) and Wi-Fi scanning detected; every row off with Airplane mode, Bluetooth and Location off. iPhone 11: Wi-Fi, Bluetooth and a network shown as on. Samsung Galaxy S22 (Android 15): Wi-Fi, Bluetooth, mobile data and a network each shown as on; every row off with Airplane mode, Wi-Fi and Bluetooth off |
-| App flows | The real FFI object through import (fixing a word mid-phrase), SeedQR/CompactSeedQR images, passphrases, radios and "still active", the account range, connect (one and all 100, read back from the code), review and signing (`core/app/tests/flows.rs`); iOS UI tests fix a word from the grid and sign |
-| Codes on screen are readable | Full-screen code screenshots on the Android emulator and iOS simulator decode to exactly the JSON shown: a page of 100 accounts (17 KB) from 11 screenshots on each, the signed reply from 2 |
+| A real camera, both ways | A Redmi K40 read a request from a MacBook's screen in about 3 s (15 frames/s, ~11 ms per frame), exactly as sent. In the web app, the MacBook's 1080p FaceTime HD camera read all 100 accounts (200 addresses) from the K40's full-screen code, hand-held under glare, a second after first seeing it. |
+| The air gap on real phones | Redmi K40: MIUI's half-on Bluetooth (the API alone said off) and Wi-Fi scanning detected; every row off with Airplane mode, Bluetooth and Location off. Samsung Galaxy S22 (Android 15): Wi-Fi, Bluetooth, mobile data and a network each shown as on; every row off with Airplane mode, Wi-Fi and Bluetooth off |
+| App flows | The real FFI object through import (fixing a word mid-phrase), SeedQR/CompactSeedQR images, passphrases, radios and "still active", the account range, connect (one and all 100, read back from the code), review and signing (`core/app/tests/flows.rs`) |
+| Codes on screen are readable | Full-screen code screenshots on the Android emulator decode to exactly the JSON shown: a page of 100 accounts (17 KB) from 11 screenshots, the signed reply from 2 |
 | Code sizes | A simulated 720p webcam (blur, sensor noise) and the real scanner, codes 200–420 px wide in its image: which grids read, in how many frames (`core/app/examples/capacity.rs` counts frames for real messages); `core/app/tests/flows.rs` checks the code's shape for an area |
-| The account wheel | Android emulator: a slow drag and a fling settle on the number in the band, the addresses follow, the vibration log shows one tick per number; an iOS simulator UI test turns the wheel to 7 and back |
+| The account wheel | Android emulator: a slow drag and a fling settle on the number in the band, the addresses follow, the vibration log shows one tick per number |
 | The web app's Bitcoin client | Against Bitcoin Core regtest behind an Esplora shim: balances, exposure, fee as shown, change to a fresh account, send-all, four refusals, and the phone refusing a forged input (`scripts/chains/bitcoin.ts`) |
 | The whole system | Headless Chrome runs the web app, its webcam a video of the phone core's screen: all 200 addresses read through the camera; a request read from the page's pixels, signed, reply scanned, broadcast to a mainnet fork and executed; in a desktop window and a phone-sized browser (`app-web/airkeys.app/scripts/e2e.mjs`, `PHONE=1`) |
 | Many accounts against public endpoints | Measured, not a test: 200 addresses in 72 s with 125 requests on the default endpoints, every account resolved (most of the time is Arbitrum's public node answering 429) |
@@ -302,48 +305,42 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 
 ### The protections airkeys.app names
 
-The core's tests and the Android package checks run in CI on every change; the iOS tests and
-storage check, and the Android checks on an emulator, run on pull requests that touch the apps
-or the core.
+The core's tests and the Android package checks run in CI on every change; the Android checks
+on an emulator run on pull requests that touch the app or the core.
 
 | Protection | What is checked | Where |
 |---|---|---|
 | Enforced air gap | With any radio on, still active or unknown: Begin and Scan do nothing; with a review open, Sign, Connect, the accounts, Scan and Account do nothing, the camera and keep-awake are off, no code is drawn; offline again, the review is back unsigned | `protection_enforced_air_gap` in `core/app/tests/flows.rs`. How each phone reads its radios was checked by hand (above) |
-| Nothing stored | Close leaves nothing: every action lands on Welcome, the phrase field is empty, a new core starts on Welcome. Android: no INTERNET permission, backups off, and after typing the test phrase no file in the app's data holds it. iOS: the same file search after the UI tests | `protection_nothing_stored`; `app-android/scripts/check-protections.sh`; `app-ios/scripts/check-storage.sh` |
+| Nothing stored | Close leaves nothing: every action lands on Welcome, the phrase field is empty, a new core starts on Welcome. Android: no INTERNET permission, backups off, and after typing the test phrase no file in the app's data holds it | `protection_nothing_stored`; `app-android/scripts/check-protections.sh` |
 | Clear signing | Sign does nothing outside a review; the review shows each recipient, amount, the transfer to an own account and the fee cap; the signed JSON is what the wallet library signs for the same request | `protection_clear_signing` |
 | Transfers only | Requests with `data`, `input` or `value`, and message, typed-data, approval and PSBT requests, are refused; an ERC-20 transaction is `transfer` (`a9059cbb`) with the recipient and amount asked, never `approve` | `protection_transfers_only`; `only_transfers_can_be_asked` in `core/wallet/src/protections.rs` |
 | Readable codes | The code read by a camera is the JSON on screen; an account is exactly address, index and network; no public key (compressed or not), private key, seed, phrase word or extended key in 100 accounts on each network; no private key, and no public key of an account that did not sign, in a signed reply | `protection_readable_codes`; `an_accounts_code_carries_no_key_public_or_private`, `a_signed_reply_carries_no_private_key` |
-| Private screens | The core marks the phrase, SeedQR and passphrase screens private, and no others. Android: those screens capture black (FLAG_SECURE) where Welcome and Home do not; the phrase field asks keyboards not to learn (`IME_FLAG_NO_PERSONALIZED_LEARNING`). iOS: third-party keyboards are refused; the phrase field has no autocorrect, spell check or predictions; the cover is shown when the app is not active, and over a private screen while the screen is recorded or mirrored | `protection_private_screens`; `check-protections.sh`; `app-ios/AirkeysTests/ProtectionTests.swift` |
+| Private screens | The core marks the phrase, SeedQR and passphrase screens private, and no others. Those screens capture black (FLAG_SECURE) where Welcome and Home do not; the phrase field asks keyboards not to learn (`IME_FLAG_NO_PERSONALIZED_LEARNING`) | `protection_private_screens`; `check-protections.sh` |
 
 Passkey mode is outside "Clear signing" and "Transfers only": a passkey signs a hash the phone
 cannot read, with a P-256 key no account uses (see [Passkeys](#passkeys-for-a-signthis-page)).
 Its flows keep the air gap (`a_passkey_request_waits_for_the_phone_to_be_offline`), and a
 passkey reply carries no private key and nothing of an account (`a_passkey_reply_carries_no_secret`).
 
-Not checked by these: iOS screenshots, which no app can block; the iOS cover in a real
-recording (its rule is tested, not the system's capture); whether a keyboard honours Android's
-request not to learn; memory after the wallet is closed (the core wipes its copies of the
+Not checked by these: whether a keyboard honours Android's request not to learn; memory after the wallet is closed (the core wipes its copies of the
 phrase, but nothing reads the process's memory to prove it).
 
 ## Limits
 
 - Cameras are tested on few devices, listed above. Try your own phone and computer before
   trusting them with funds.
-- Phones: iPhone 11 and iPhone 15 Pro (iOS 26.5.2), Redmi K40 (Android 13), Samsung Galaxy S22
-  (Android 15). The full flow (import, addresses, review, signing, the Connect code) ran on the
-  Redmi and the S22 over adb and on the iPhone 15 Pro by hand.
-- Haptics were checked in the Android emulator's vibration log and are the system wheel's own
-  on iOS; their feel on a real phone was not judged.
+- Phones: Redmi K40 (Android 13) and Samsung Galaxy S22 (Android 15). The full flow (import,
+  addresses, review, signing, the Connect code) ran on both over adb.
+- Haptics were checked in the Android emulator's vibration log; their feel on a real phone was
+  not judged.
 - Bitcoin: native SegWit and mainnet only. Spending is all-coins (no coin control), so an
   account's inscriptions or runes would be spent as plain coins.
 - The layer-2 fee reserve comes from live chain data but has not executed a sweep on a real
   layer-2 chain (a local fork charges no layer-1 fees).
-- iOS cannot see a Wi-Fi radio that is on but not joined to a network.
 - Passkey mode was checked against SignThis's test vectors, and once end to end with its
   development signing page and requester in headless Chrome (the page's code read from its
   canvas, the reply filmed into its fake webcam, every signature verified by the requester) by
   a one-off script that is not in this repository; on the Android emulator with the message
-  handed over by the debug hook. Not yet with a phone's camera, and not on iOS beyond building.
-- Releases: the Android release is not minified and is unsigned unless you configure your own
-  key (see [app-android/README.md](../app-android/README.md)); the iOS app is not distributed.
-  Set up your own signing.
+  handed over by the debug hook. Not yet with a phone's camera.
+- Releases: the APK is built and signed by the release workflow from the tagged commit, not
+  minified. Whether a build from source matches it byte for byte has not been checked.

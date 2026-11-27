@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airkeys 发布检查</title>
+<style>
+	:root {
+		--bg: #f7f7f5;
+		--card: #ffffff;
+		--text: #1b1c1e;
+		--dim: #5d6168;
+		--faint: #8b9098;
+		--stroke: #e3e3df;
+		--accent: #b7791f;
+		--ok: #2f855a;
+		--warn: #b45309;
+		--warn-bg: #fdf3e3;
+		--code-bg: #f0f0ec;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			--bg: #0f1012;
+			--card: #17181b;
+			--text: #ececea;
+			--dim: #a4a8ae;
+			--faint: #757a82;
+			--stroke: #2a2c30;
+			--accent: #f2b544;
+			--ok: #5fcf8f;
+			--warn: #f2b544;
+			--warn-bg: #2a2214;
+			--code-bg: #202226;
+		}
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		background: var(--bg);
+		color: var(--text);
+		font: 16px/1.6 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+	}
+	main { max-width: 760px; margin: 0 auto; padding: 32px 16px 80px; }
+	h1 { font-size: 26px; margin: 0 0 4px; }
+	.sub { color: var(--dim); margin: 0 0 20px; }
+	.bar {
+		position: sticky; top: 0; z-index: 1;
+		background: var(--bg);
+		padding: 12px 0;
+		display: flex; align-items: center; gap: 12px;
+		border-bottom: 1px solid var(--stroke);
+	}
+	.track { flex: 1; height: 8px; border-radius: 4px; background: var(--stroke); overflow: hidden; }
+	.fill { height: 100%; width: 0; background: var(--ok); transition: width 0.2s; }
+	.count { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 14px; white-space: nowrap; }
+	button.reset {
+		font: inherit; font-size: 13px; color: var(--dim);
+		background: none; border: 1px solid var(--stroke); border-radius: 6px; padding: 2px 10px; cursor: pointer;
+	}
+	.note {
+		background: var(--warn-bg);
+		border-left: 3px solid var(--warn);
+		border-radius: 6px;
+		padding: 12px 14px;
+		margin: 20px 0;
+		font-size: 15px;
+	}
+	h2 { font-size: 19px; margin: 36px 0 4px; }
+	h2 small { font-weight: 400; color: var(--faint); font-size: 14px; margin-left: 6px; }
+	.lead { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+	ul.done, ol.items { list-style: none; padding: 0; margin: 0; }
+	ul.done li {
+		padding: 6px 0 6px 26px; position: relative; color: var(--dim); font-size: 15px;
+	}
+	ul.done li::before { content: '✓'; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+	ol.items li {
+		background: var(--card);
+		border: 1px solid var(--stroke);
+		border-radius: 10px;
+		margin: 8px 0;
+	}
+	ol.items label {
+		display: grid; grid-template-columns: 22px 1fr; gap: 10px;
+		padding: 12px 14px; cursor: pointer;
+	}
+	ol.items input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--ok); }
+	ol.items li.checked .t { color: var(--faint); text-decoration: line-through; }
+	.t { font-weight: 600; }
+	.d { color: var(--dim); font-size: 14px; margin-top: 2px; }
+	.d p { margin: 4px 0; }
+	.tag {
+		display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px;
+		margin-left: 6px; vertical-align: 2px; color: var(--warn); border: 1px solid var(--warn);
+	}
+	code, pre {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+		background: var(--code-bg); border-radius: 5px;
+	}
+	code { padding: 1px 5px; overflow-wrap: anywhere; }
+	pre { padding: 10px 12px; margin: 6px 0 0; overflow-x: auto; white-space: pre; }
+	a { color: var(--accent); }
+	footer { margin-top: 40px; color: var(--faint); font-size: 13px; }
+	@media print {
+		.bar, button.reset { display: none; }
+		ol.items li { break-inside: avoid; }
+	}
+</style>
+</head>
+<body>
+<main>
+	<h1>Airkeys 发布检查</h1>
+	<p class="sub">Android APK 发布在 GitHub Releases，免费，不上任何应用商店。按顺序做；勾选只保存在这台电脑的浏览器里。详细说明见 <a href="RELEASING.md">RELEASING.md</a>。</p>
+
+	<div class="bar">
+		<div class="track"><div class="fill" id="fill"></div></div>
+		<span class="count" id="count">0 / 0</span>
+		<button class="reset" id="reset" type="button">清空</button>
+	</div>
+
+	<div class="note">
+		没有商店审核：打版本标签后几分钟内，GitHub 上就有签好名的 APK。
+		所以把关全在发布之前：密钥保管好，产物核对过，测试机上断网装过，再把下载链接放上网站。
+	</div>
+
+	<h2>已就绪 <small>2026-11-27 核对过</small></h2>
+	<ul class="done">
+		<li>iOS 版和商店材料已从仓库移除；网站、服务条款、隐私政策都改为只讲 Android，并且免费</li>
+		<li>打版本标签后，<code>.github/workflows/release.yml</code> 构建并签名 APK，验证签名，附上 SHA-256 和证书摘要，连同浏览器扩展一起发布；缺少签名密钥时直接失败，不会发布未签名的 APK</li>
+		<li>网站在 <code>site.certificate</code> 填入之前显示“首个版本正在准备中”，不提供下载</li>
+		<li>Android：无联网权限，关闭备份，发布版没有测试钩子；64 位原生库按 16 KB 对齐（16 KB 页面的 Android 15 设备需要）</li>
+	</ul>
+
+	<h2>1. 发布密钥 <small>只做一次</small></h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="key-make"><div>
+			<div class="t">生成发布密钥，连同密码离线备份</div>
+			<div class="d">
+<pre>keytool -genkeypair -keystore airkeys-release.jks -alias airkeys \
+  -keyalg RSA -keysize 4096 -validity 10000</pre>
+				<p>丢了：之后的版本要先卸载旧 App 才能装上。Airkeys 什么都不存，所以只是多一步，不丢数据。</p>
+				<p>泄露：别人能签出 Android 会接受的“更新”。这才是要防的。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="key-secrets"><div>
+			<div class="t">把密钥设为 GitHub 仓库的 4 个 secrets</div>
+			<div class="d">
+<pre>base64 -i airkeys-release.jks | gh secret set AIRKEYS_KEYSTORE_BASE64
+gh secret set AIRKEYS_KEYSTORE_PASSWORD
+gh secret set AIRKEYS_KEY_ALIAS          # airkeys
+gh secret set AIRKEYS_KEY_PASSWORD</pre>
+				<p>这样密钥存在 GitHub 的 secrets 里。想只离线保存，就在本地构建发布版，再手动把 APK 传到 Release。</p>
+			</div>
+		</div></label></li>
+	</ol>
+
+	<h2>2. 版本</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="version"><div>
+			<div class="t">定版本号</div>
+			<div class="d">
+				<p>0.2.0 从没发布过（没有 <code>v0.2.0</code> 标签）。建议首个公开版本仍用 0.2.0：把 CHANGELOG 的 Unreleased 合并进 <code>[0.2.0]</code>，日期改成发布当天。</p>
+				<p>如果改用新版本号，三处一起改（CI 会检查）：<code>core/Cargo.toml</code>、<code>build.gradle.kts</code> 的 <code>versionName</code>（<code>versionCode</code> 加 1）、<code>app-web/airkeys.app/package.json</code>。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="merge"><div>
+			<div class="t">合并到 main、推送，等 CI 通过</div>
+			<div class="d">Android 模拟器检查（android.yml）和新的发布流程（release.yml）都还没在 GitHub 上跑过，第一次可能要修。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>3. 发布</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="tag"><div>
+			<div class="t">打标签并推送，等 Release workflow 跑完</div>
+			<div class="d">
+<pre>git tag -a v0.2.0 -m v0.2.0 && git push origin v0.2.0</pre>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="verify"><div>
+			<div class="t">像用户一样核对产物</div>
+			<div class="d">
+<pre>sha256sum -c airkeys-android.apk.sha256
+apksigner verify --print-certs airkeys-android.apk</pre>
+				<p>证书摘要要和 Release 说明里的一致。</p>
+			</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="install"><div>
+			<div class="t">在断网的测试机上安装，走一遍</div>
+			<div class="d">飞行模式，关 Wi-Fi 和蓝牙 → USB 复制 APK → 在“文件”里打开安装 → 测试助记词 → Connect → 签一笔 Sepolia 转账。</div>
+		</div></label></li>
+	</ol>
+
+	<h2>4. 网站</h2>
+	<ol class="items">
+		<li><label><input type="checkbox" data-id="cert"><div>
+			<div class="t">把证书摘要填进网站和 README</div>
+			<div class="d"><code>app-web/airkeys.app/src/lib/site/site.ts</code> 的 <code>site.certificate</code>，以及 README 的 Install 部分。只要密钥不变，摘要就永远不变。</div>
+		</div></label></li>
+		<li><label><input type="checkbox" data-id="deploy"><div>
+			<div class="t">部署 airkeys.app，确认下载能用</div>
+			<div class="d">
+<pre>cd app-web/airkeys.app && bun run deploy</pre>
+				<p>“下载”部分出现下载按钮和证书摘要；按钮指向 <code>releases/latest/download/airkeys-android.apk</code>。</p>
+			</div>
+		</div></label></li>
+	</ol>
+
+	<footer>以后每个版本：版本号 → CHANGELOG → 标签 → 核对 → 部署，证书摘要不用再改。详见 <a href="RELEASING.md">RELEASING.md</a>。</footer>
+</main>
+<script>
+	const KEY = 'airkeys-release-checklist';
+	const boxes = [...document.querySelectorAll('ol.items input[type=checkbox]')];
+	let saved = {};
+	try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
+	function render() {
+		const done = boxes.filter((b) => b.checked).length;
+		document.getElementById('count').textContent = `${done} / ${boxes.length}`;
+		document.getElementById('fill').style.width = `${(100 * done) / boxes.length}%`;
+		boxes.forEach((b) => b.closest('li').classList.toggle('checked', b.checked));
+	}
+	boxes.forEach((b) => {
+		b.checked = !!saved[b.dataset.id];
+		b.addEventListener('change', () => {
+			saved[b.dataset.id] = b.checked;
+			try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
+			render();
+		});
+	});
+	document.getElementById('reset').addEventListener('click', () => {
+		if (!confirm('清空全部勾选？')) return;
+		saved = {};
+		boxes.forEach((b) => (b.checked = false));
+		try { localStorage.removeItem(KEY); } catch {}
+		render();
+	});
+	render();
+</script>
+</body>
+</html>

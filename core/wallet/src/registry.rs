@@ -2,7 +2,7 @@
 //! web app. The phone uses names, native coins and the token list; RPC and explorer URLs are
 //! for the web app and ignored here.
 //!
-//! [`registry/networks.json`]: https://github.com/mondaylabsltd/airkeys/blob/main/registry/networks.json
+//! [`registry/networks.json`]: https://github.com/atshelchin/airkeys/blob/main/registry/networks.json
 
 use serde::Deserialize;
 use std::sync::LazyLock;

@@ -23,6 +23,20 @@ message changes.
 - The welcome screen says that Airkeys signs a transfer only after showing every recipient,
   amount and fee (it no longer says it signs transfers only), and the request scanner names
   SignThis pages too.
+- Airkeys is free, and for Android only. Each GitHub release has the app as
+  `airkeys-android.apk`, signed with the Airkeys release key, with its SHA-256; it installs and
+  updates with the phone offline, over USB or adb. airkeys.app, the terms and the privacy
+  policy say so, and show Android screenshots.
+- Airkeys is made and run by Shelchin, an independent developer, instead of MONDAY LABS LTD:
+  the terms, the privacy policy and the footers say so, the contact address is hi@shelchin.com,
+  and the repository is github.com/atshelchin/airkeys.
+
+### Removed
+
+- The iOS app. An offline phone has to take its updates offline too, and an iPhone gets its
+  apps over the network, from the App Store.
+- The store listings, review notes and store screenshots (`store/`): Airkeys is in no app
+  store. The screenshot script is now `app-android/scripts/capture-screens.sh`.
 
 ## [0.2.0] - 2026-10-30
 
@@ -114,6 +128,6 @@ message changes.
   standard wallet exported for the same phrase is an ancestor of an Airkeys account. Addresses
   derived earlier are on the old paths: move their funds first.
 
-[Unreleased]: https://github.com/mondaylabsltd/airkeys/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/mondaylabsltd/airkeys/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/mondaylabsltd/airkeys/releases/tag/v0.1.0
+[Unreleased]: https://github.com/atshelchin/airkeys/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/atshelchin/airkeys/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/atshelchin/airkeys/releases/tag/v0.1.0

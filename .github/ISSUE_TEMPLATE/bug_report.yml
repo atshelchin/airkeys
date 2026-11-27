@@ -7,14 +7,13 @@ body:
       value: |
         **Never paste a recovery phrase that holds funds**, here or in a screenshot. Use the test
         phrase (`abandon` eleven times, then `about`) to reproduce. Anything that could cost
-        someone funds is a [security report](https://github.com/mondaylabsltd/airkeys/security/advisories/new), not an issue.
+        someone funds is a [security report](https://github.com/atshelchin/airkeys/security/advisories/new), not an issue.
   - type: dropdown
     id: part
     attributes:
       label: Where
       options:
         - Android app
-        - iOS app
         - Web app
         - Browser extension
         - Core / protocol

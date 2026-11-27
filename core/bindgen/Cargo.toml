@@ -1,6 +1,6 @@
 [package]
 name = "airkeys-bindgen"
-description = "uniffi's binding generator for the Airkeys core: writes the Swift and Kotlin bindings at build time."
+description = "uniffi's binding generator for the Airkeys core: writes the Kotlin bindings at build time."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,5 +1,5 @@
 //! The Airkeys wire protocol, version 1: its messages and their exact JSON
-//! ([`docs/PROTOCOL.md`](https://github.com/mondaylabsltd/airkeys/blob/main/docs/PROTOCOL.md)). What a request means and whether the
+//! ([`docs/PROTOCOL.md`](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md)). What a request means and whether the
 //! phone signs it is [`review()`](crate::review()), and for a passkey request
 //! [`passkey::review`](crate::passkey::review).
 

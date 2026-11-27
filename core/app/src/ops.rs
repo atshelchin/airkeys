@@ -1,6 +1,6 @@
 //! What the core asks of the world, and what the world tells the core.
 //!
-//! - [`Request`]: performed by the platform shell (Swift, Kotlin) — the camera and the screen.
+//! - [`Request`]: performed by the platform shell (Kotlin) — the camera and the screen.
 //!   Every request is a notification: the core never waits for an answer.
 //! - [`CodeOp`]: performed by the Rust runtime — Lumen Code send and receive. No platform
 //!   shell sees these.

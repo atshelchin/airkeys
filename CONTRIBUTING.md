@@ -26,8 +26,7 @@ document updated together.
 ## Where things go
 
 - Decisions live in `core/`: which screen comes next, every string a person reads, what may be
-  signed. The Android and iOS shells only draw the core's view and do what it asks; the two
-  phones behaving differently is a bug.
+  signed. The Android shell only draws the core's view and does what it asks.
 - The web app holds addresses only and must never need a key or a public key.
 - `registry/networks.json` is shared by the phone and the web app; change it in one place.
 
@@ -51,10 +50,8 @@ bun run format:check && bun run check && bun run test
 # Android (builds the core with cargo-ndk)
 cd app-android/Airkeys && ./gradlew :app:assembleDebug :app:lintDebug
 
-# iOS (signing for a phone: app-ios/Config/Local.xcconfig.example)
-core/scripts/build-ios.sh
-cd app-ios && xcodegen && xcodebuild -scheme Airkeys \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+# the protections, on an emulator with the debug build (CI: .github/workflows/android.yml)
+ANDROID_SERIAL=emulator-5554 app-android/scripts/check-protections.sh
 ```
 
 The end-to-end checks (`core/e2e/`, `app-web/airkeys.app/scripts/e2e.mjs`) need Bitcoin Core,
@@ -68,14 +65,13 @@ cd core && cargo run -q --release -p airkeys-wallet --example vectors \
   > ../app-web/airkeys.app/src/lib/vectors.json
 ```
 
-A new version goes in four places, which CI checks agree: `core/Cargo.toml`,
-`app-android/Airkeys/app/build.gradle.kts` (`versionName`, and `versionCode` + 1),
-`app-ios/project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) and
-`app-web/airkeys.app/package.json`.
+A new version goes in three places, which CI checks agree: `core/Cargo.toml`,
+`app-android/Airkeys/app/build.gradle.kts` (`versionName`, and `versionCode` + 1) and
+`app-web/airkeys.app/package.json`. [docs/RELEASING.md](docs/RELEASING.md) has the rest.
 
 ## Style
 
-- Formatting: `cargo fmt`, Prettier (`bun run format`), the IDE defaults for Kotlin and Swift,
+- Formatting: `cargo fmt`, Prettier (`bun run format`), the IDE defaults for Kotlin,
   and `.editorconfig` for the rest.
 - Comments say why, not what. Match the comments and names around you.
 - One change per commit; the message says what and why (`fix: …`, `feat: …`, `docs: …`).

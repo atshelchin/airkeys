@@ -1,6 +1,6 @@
 /** Everything the landing page says, in English and Chinese. Facts come from docs/ and the READMEs. */
 
-import { launched, onSale, site } from './site';
+import { released } from './site';
 
 /** The landing page's two languages. */
 export type Route = '/' | '/zh/';
@@ -11,7 +11,14 @@ export interface Content {
 	path: Route;
 	other: { path: Route; label: string; hreflang: string };
 	meta: { title: string; description: string };
-	nav: { how: string; security: string; pricing: string; faq: string; source: string; app: string };
+	nav: {
+		how: string;
+		security: string;
+		download: string;
+		faq: string;
+		source: string;
+		app: string;
+	};
 	hero: {
 		eyebrow: string;
 		title: string;
@@ -68,7 +75,7 @@ export interface Content {
 		releases: string;
 		after: string;
 	};
-	platforms: { title: string; lead: string; android: string; ios: string; caption: string };
+	platforms: { title: string; lead: string; android: string; caption: string };
 	open: {
 		title: string;
 		/** `link.path` is a file in the repository, with an optional #anchor. */
@@ -77,22 +84,20 @@ export interface Content {
 		security: string;
 		source: string;
 	};
-	pricing: {
+	/** The APK: how to install it with the phone offline, the download, its certificate. */
+	download: {
 		title: string;
 		lead: string;
-		build: {
-			name: string;
-			price: string;
-			per: string;
-			points: string[];
-			action: string;
-			guide: string;
-		};
-		store: { name: string; price: string; per: string; points: string[] };
-		note: string;
+		steps: string[];
+		button: string;
+		checksum: string;
+		certificate: string;
+		soon: string;
+		/** `guide` is a file in the repository, with an optional #anchor. */
+		build: { label: string; guide: string };
 	};
 	faq: { title: string; items: { q: string; a: string }[] };
-	cta: { title: string; text: string; soon: string; app: string };
+	cta: { title: string; text: string; download: string; app: string };
 	footer: {
 		license: string;
 		security: string;
@@ -111,23 +116,25 @@ export const en: Content = {
 	meta: {
 		title: 'Airkeys: a cold wallet that shares addresses only',
 		description:
-			'Airkeys turns a spare offline phone into a cold wallet for Bitcoin, Ethereum and EVM chains. Your computer gets addresses; an account’s public key reaches it only when that account spends. Open source.'
+			'Airkeys turns a spare offline Android phone into a cold wallet for Bitcoin, Ethereum and EVM chains. Your computer gets addresses; an account’s public key reaches it only when that account spends. Open source.'
 	},
 	nav: {
 		how: 'How it works',
 		security: 'Security',
-		pricing: 'Pricing',
+		download: 'Download',
 		faq: 'FAQ',
 		source: 'Source',
 		app: 'Web companion'
 	},
 	hero: {
-		eyebrow: 'Open source · Offline phone · Bitcoin & EVM',
+		eyebrow: 'Open source · Offline Android phone · Bitcoin & EVM',
 		title: 'Your public keys stay hidden until you spend.',
 		lead: 'A spare offline phone holds your recovery phrase in memory only, derives the private keys from it and signs. Your computer gets addresses; an account’s public key reaches it only in a transaction that account signed.',
-		primary: 'Get the phone app',
+		primary: 'Download for Android',
 		secondary: 'How it works',
-		note: 'Coming to Google Play and the App Store.'
+		note: released
+			? 'Free. An APK for Android 8 or later, installed with the phone offline.'
+			: 'Free, for Android 8 or later. The first release is in preparation.'
 	},
 	shots: [
 		{ src: 'home.png', alt: 'An account’s Bitcoin and Ethereum addresses on the phone' },
@@ -194,7 +201,7 @@ export const en: Content = {
 		items: [
 			{
 				title: 'Enforced air gap',
-				text: 'While the phone sees a network, Wi-Fi, mobile data or Bluetooth on, it shows, scans and signs nothing. iPhone cannot see Wi-Fi that is on but not joined.'
+				text: 'While the phone sees a network, Wi-Fi, mobile data or Bluetooth on, it shows, scans and signs nothing.'
 			},
 			{
 				title: 'Nothing stored',
@@ -214,7 +221,7 @@ export const en: Content = {
 			},
 			{
 				title: 'Private screens',
-				text: 'The phrase screens are hidden from recordings and the app switcher; Android also blocks screenshots. Android asks keyboards not to learn what you type; iPhone refuses third-party keyboards and turns off suggestions.'
+				text: 'The phrase screens are hidden from screenshots, recordings and the app switcher, and keyboards are asked not to learn what you type.'
 			}
 		],
 		tests: 'What the tests of each protection check',
@@ -276,11 +283,10 @@ export const en: Content = {
 		after: '.'
 	},
 	platforms: {
-		title: 'Android and iPhone',
-		lead: 'One Rust core on both: the same phrase gives the same accounts.',
+		title: 'Android only',
+		lead: 'An offline phone has to take its updates offline too. Android installs a signed APK from a file with every radio off, and accepts an update only with the same signing certificate. An iPhone gets its apps over the network, from the App Store, so there is no iPhone version.',
 		android: 'Android 8 or later',
-		ios: 'iOS 17 or later',
-		caption: 'Tested on iPhone 11 and 15 Pro, Samsung Galaxy S22 and Redmi K40.'
+		caption: 'Tested on a Samsung Galaxy S22 and a Redmi K40.'
 	},
 	open: {
 		title: 'Open source and recoverable',
@@ -304,24 +310,20 @@ export const en: Content = {
 		security: 'Security policy',
 		source: 'Source code'
 	},
-	pricing: {
-		title: 'Pricing',
-		lead: 'The store version and a build from source are the same app. Buying it saves you the build and pays for Airkeys’ upkeep.',
-		build: {
-			name: 'Build it yourself',
-			price: 'Free',
-			per: 'forever',
-			points: ['Needs Android Studio, or Xcode on a Mac'],
-			action: 'How to build',
-			guide: 'README.md#build'
-		},
-		store: {
-			name: 'Google Play and the App Store',
-			price: site.price,
-			per: 'once',
-			points: []
-		},
-		note: 'Android and iPhone are bought separately. The web companion is free.'
+	download: {
+		title: 'Download',
+		lead: 'Free, under the MIT License: one APK, signed with the Airkeys release key. It is in no app store.',
+		steps: [
+			'On a computer, download the APK and check its SHA-256 against the release page.',
+			'On the phone, turn on Airplane mode and turn off Wi-Fi and Bluetooth.',
+			'Copy the APK to the phone over USB and open it in Files, or run adb install -r airkeys-android.apk.',
+			'An update installs the same way, over the app, after you close the wallet.'
+		],
+		button: 'Download the APK',
+		checksum: 'SHA-256 and release notes',
+		certificate: 'Signing certificate, SHA-256',
+		soon: 'The first release is in preparation.',
+		build: { label: 'Or build it from source', guide: 'README.md#build' }
 	},
 	faq: {
 		title: 'Questions',
@@ -348,18 +350,16 @@ export const en: Content = {
 			},
 			{
 				q: 'How do I know my copy is genuine?',
-				a: 'Install it only from the official store listings, or build it from source. The README will list the signing certificates of the store builds.'
+				a: 'Check the APK’s signing certificate: apksigner verify --print-certs prints its SHA-256 digest, which must match the one under Download and in the README. Android then refuses an update signed with any other key, so only the first install needs the check.'
 			}
 		]
 	},
 	cta: {
-		title: 'Airkeys for Android and iPhone',
-		text: launched
-			? site.price + ' once from ' + onSale.join(' or ') + ', or free to build.'
-			: 'The first release is in preparation: ' +
-				site.price +
-				' once from the stores, or free to build.',
-		soon: 'Coming soon',
+		title: 'Airkeys for Android',
+		text: released
+			? 'Free. One APK, installed and updated with the phone offline.'
+			: 'Free. The first release is in preparation.',
+		download: 'Download the APK',
 		app: 'Open the web companion'
 	},
 	footer: {
@@ -380,24 +380,26 @@ export const zh: Content = {
 	meta: {
 		title: 'Airkeys：只分享地址的冷钱包',
 		description:
-			'Airkeys 把一台断网的闲置手机变成冷钱包，支持比特币、以太坊和 EVM 链。电脑拿到的只有地址；账户的公钥只在它转出时才交给电脑。开源。'
+			'Airkeys 把一台断网的闲置 Android 手机变成冷钱包，支持比特币、以太坊和 EVM 链。电脑拿到的只有地址；账户的公钥只在它转出时才交给电脑。开源。'
 	},
 	nav: {
 		how: '原理',
 		security: '安全',
-		pricing: '定价',
+		download: '下载',
 		faq: '常见问题',
 		source: '源码',
 		app: '网页助手'
 	},
 	hero: {
-		eyebrow: '开源 · 离线手机 · 比特币与 EVM',
+		eyebrow: '开源 · 离线 Android 手机 · 比特币与 EVM',
 		// a line may break only after the comma (h1 keeps CJK words whole)
 		title: '在你转出之前，\u200b公钥不会暴露。',
 		lead: '一台断网的闲置手机只在内存中保存助记词，由它派生私钥并在本机签名。电脑拿到的只有地址；账户的公钥只会随这个账户签好的交易交给电脑。',
-		primary: '获取手机 App',
+		primary: '下载 Android 版',
 		secondary: '原理',
-		note: '即将上架 Google Play 和 App Store。'
+		note: released
+			? '免费。适用于 Android 8 及以上的 APK，在手机断网时安装。'
+			: '免费，适用于 Android 8 及以上。首个版本正在准备中。'
 	},
 	shots: [
 		{ src: 'home.png', alt: '手机上一个账户的比特币和以太坊地址' },
@@ -464,7 +466,7 @@ export const zh: Content = {
 		items: [
 			{
 				title: '强制断网',
-				text: '只要手机检测到网络、Wi-Fi、移动数据或蓝牙开着，就不显示、不扫码、不签名。iPhone 检测不到“Wi-Fi 打开但未连接”。'
+				text: '只要手机检测到网络、Wi-Fi、移动数据或蓝牙开着，就不显示、不扫码、不签名。'
 			},
 			{
 				title: '不存储',
@@ -484,7 +486,7 @@ export const zh: Content = {
 			},
 			{
 				title: '屏幕保护',
-				text: '输入助记词的界面不会出现在录屏和多任务界面里；Android 还会阻止截屏。Android 要求键盘不学习输入内容；iPhone 拒绝第三方键盘，并关闭输入建议。'
+				text: '输入助记词的界面不会出现在截屏、录屏和多任务界面里，并要求键盘不学习输入内容。'
 			}
 		],
 		tests: '每项保护措施的测试检查了什么',
@@ -538,11 +540,10 @@ export const zh: Content = {
 		after: '。'
 	},
 	platforms: {
-		title: 'Android 和 iPhone',
-		lead: '两边用同一个 Rust 核心：同一组助记词得到同样的账户。',
+		title: '只支持 Android',
+		lead: '断网的手机，更新也得在断网时完成。Android 可以在所有无线都关闭时从文件安装签名的 APK，并且只接受签名证书相同的更新。iPhone 只能联网从 App Store 获取 App，所以没有 iPhone 版。',
 		android: 'Android 8 或更高版本',
-		ios: 'iOS 17 或更高版本',
-		caption: '已在 iPhone 11、iPhone 15 Pro、三星 Galaxy S22 和红米 K40 上测试。'
+		caption: '已在三星 Galaxy S22 和红米 K40 上测试。'
 	},
 	open: {
 		title: '开源，可恢复',
@@ -566,24 +567,20 @@ export const zh: Content = {
 		security: '安全政策',
 		source: '源码'
 	},
-	pricing: {
-		title: '定价',
-		lead: '商店版和自己编译的是同一个 App。买商店版省去编译，也支持 Airkeys 的持续维护。',
-		build: {
-			name: '自己编译',
-			price: '免费',
-			per: '永久',
-			points: ['需要 Android Studio，或 Mac 上的 Xcode'],
-			action: '如何编译',
-			guide: 'README.md#build'
-		},
-		store: {
-			name: 'Google Play 与 App Store',
-			price: site.price,
-			per: '一次性',
-			points: []
-		},
-		note: 'Android 和 iPhone 需要分别购买。网页助手免费。'
+	download: {
+		title: '下载',
+		lead: '免费，MIT 许可证：一个用 Airkeys 发布密钥签名的 APK，不在任何应用商店上架。',
+		steps: [
+			'在电脑上下载 APK，并对照发布页核对它的 SHA-256。',
+			'在手机上打开飞行模式，关闭 Wi-Fi 和蓝牙。',
+			'用 USB 把 APK 复制到手机，在“文件”里打开安装；或者运行 adb install -r airkeys-android.apk。',
+			'更新也一样：先关闭钱包，再用同样的方式覆盖安装。'
+		],
+		button: '下载 APK',
+		checksum: 'SHA-256 和更新说明',
+		certificate: '签名证书 SHA-256',
+		soon: '首个版本正在准备中。',
+		build: { label: '或者从源码编译', guide: 'README.md#build' }
 	},
 	faq: {
 		title: '常见问题',
@@ -610,16 +607,16 @@ export const zh: Content = {
 			},
 			{
 				q: '怎么确认我的 App 是正版？',
-				a: '只从官方商店页面安装，或者自己从源码编译。README 会列出商店版本的签名证书。'
+				a: '核对 APK 的签名证书：apksigner verify --print-certs 会打印它的 SHA-256，应与“下载”部分和 README 里的一致。之后 Android 会拒绝任何用其他密钥签名的更新，所以只有第一次安装需要核对。'
 			}
 		]
 	},
 	cta: {
-		title: 'Airkeys 手机 App',
-		text: launched
-			? '在 ' + onSale.join(' 或 ') + ' ' + site.price + ' 一次买断，或自己免费编译。'
-			: '首个版本正在准备中：商店版 ' + site.price + ' 一次买断，或自己免费编译。',
-		soon: '即将推出',
+		title: 'Airkeys Android 版',
+		text: released
+			? '免费。一个 APK，安装和更新都在手机断网时完成。'
+			: '免费。首个版本正在准备中。',
+		download: '下载 APK',
 		app: '打开网页助手'
 	},
 	footer: {

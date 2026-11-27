@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The landing page of airkeys.app, in either language: the words are content.ts's.
 	import type { Content } from './content';
-	import { site, repoFile, securityReport, listings, launched, extension } from './site';
+	import { site, repoFile, securityReport, released, android, extension } from './site';
 	import { registry } from '#lib/registry.ts';
 	import Mark from '#lib/ui/Mark.svelte';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -41,7 +41,7 @@
 		<div class="links">
 			<a href="#how">{c.nav.how}</a>
 			<a href="#security">{c.nav.security}</a>
-			<a href="#pricing">{c.nav.pricing}</a>
+			<a href="#download">{c.nav.download}</a>
 			<a href="#faq">{c.nav.faq}</a>
 			<a href={site.repository} rel="external">{c.nav.source}</a>
 			<a class="pill" href={other} hreflang={c.other.hreflang} lang={c.other.hreflang}
@@ -59,7 +59,7 @@
 			<h1>{c.hero.title}</h1>
 			<p class="lead">{c.hero.lead}</p>
 			<div class="actions">
-				<a class="button primary" href="#pricing">{c.hero.primary}</a>
+				<a class="button primary" href="#download">{c.hero.primary}</a>
 				<a class="button tonal" href="#how">{c.hero.secondary}</a>
 			</div>
 			<p class="note">{c.hero.note}</p>
@@ -71,7 +71,7 @@
 					src={screens + shot.src}
 					alt={shot.alt}
 					width="600"
-					height="1304"
+					height="1200"
 					loading={i ? 'lazy' : 'eager'}
 				/>
 			{/each}
@@ -246,30 +246,17 @@
 			<p class="section-lead">{c.platforms.lead}</p>
 			<p class="caption">{c.platforms.caption}</p>
 		</div>
-		<div class="pair">
-			<figure>
-				<img
-					class="phone"
-					src={screens + 'android.png'}
-					alt="Android"
-					width="600"
-					height="1333"
-					loading="lazy"
-				/>
-				<figcaption>{c.platforms.android}</figcaption>
-			</figure>
-			<figure>
-				<img
-					class="phone"
-					src={screens + 'review.png'}
-					alt="iPhone"
-					width="600"
-					height="1304"
-					loading="lazy"
-				/>
-				<figcaption>{c.platforms.ios}</figcaption>
-			</figure>
-		</div>
+		<figure>
+			<img
+				class="phone"
+				src={screens + 'android.png'}
+				alt="Android"
+				width="600"
+				height="1333"
+				loading="lazy"
+			/>
+			<figcaption>{c.platforms.android}</figcaption>
+		</figure>
 	</section>
 
 	<section class="section wrap">
@@ -294,40 +281,29 @@
 		</div>
 	</section>
 
-	<section id="pricing" class="section wrap">
-		<h2>{c.pricing.title}</h2>
-		<p class="section-lead">{c.pricing.lead}</p>
-		<div class="plans">
-			<div class="card plan">
-				<h3>{c.pricing.build.name}</h3>
-				<p class="price">{c.pricing.build.price} <small>{c.pricing.build.per}</small></p>
-				<ul>
-					{#each c.pricing.build.points as point (point)}<li>{point}</li>{/each}
-				</ul>
-				<a class="button tonal" href={repoFile(c.pricing.build.guide)} rel="external"
-					>{c.pricing.build.action}</a
-				>
-			</div>
-			<div class="card plan featured">
-				<h3>{c.pricing.store.name}</h3>
-				<p class="price">{c.pricing.store.price} <small>{c.pricing.store.per}</small></p>
-				{#if c.pricing.store.points.length}
-					<ul>
-						{#each c.pricing.store.points as point (point)}<li>{point}</li>{/each}
-					</ul>
-				{/if}
-				{#if launched}
-					<div class="plan-stores">
-						{#each listings.filter((store) => store.url) as store (store.name)}
-							<a class="button primary" href={store.url} rel="external">{store.name}</a>
-						{/each}
-					</div>
-				{:else}
-					<span class="store" aria-disabled="true">{c.cta.soon}</span>
-				{/if}
-			</div>
+	<section id="download" class="section wrap">
+		<h2>{c.download.title}</h2>
+		<p class="section-lead">{c.download.lead}</p>
+		<div class="card download">
+			<ol class="install">
+				{#each c.download.steps as step (step)}<li>{step}</li>{/each}
+			</ol>
+			{#if released}
+				<div class="actions">
+					<a class="button primary" href={android.download}>{c.download.button}</a>
+					<a class="button tonal" href={android.release} rel="external">{c.download.checksum}</a>
+				</div>
+				<div class="certificate">
+					<span>{c.download.certificate}</span>
+					<code>{site.certificate}</code>
+				</div>
+			{:else}
+				<span class="store" aria-disabled="true">{c.download.soon}</span>
+			{/if}
 		</div>
-		<p class="caption">{c.pricing.note}</p>
+		<a class="more" href={repoFile(c.download.build.guide)} rel="external"
+			>{c.download.build.label} →</a
+		>
 	</section>
 
 	<section id="faq" class="section wrap faq">
@@ -347,15 +323,11 @@
 		<h2>{c.cta.title}</h2>
 		<p>{c.cta.text}</p>
 		<div class="stores">
-			{#each listings as store (store.name)}
-				{#if store.url}
-					<a class="button primary" href={store.url} rel="external">{store.name}</a>
-				{:else}
-					<span class="store" aria-disabled="true">{store.name} · {c.cta.soon}</span>
-				{/if}
-			{/each}
+			{#if released}
+				<a class="button primary" href={android.download}>{c.cta.download}</a>
+			{/if}
+			<a class="button tonal" href={app}>{c.cta.app}</a>
 		</div>
-		<a class="button tonal" href={app}>{c.cta.app}</a>
 	</section>
 </main>
 
@@ -372,7 +344,8 @@
 			· <a href={other} hreflang={c.other.hreflang}>{c.other.label}</a>
 		</p>
 		<p class="quiet">
-			© 2026 {site.company} · <a href="mailto:{site.email}" rel="external">{site.email}</a>
+			© 2026 <a href={site.operator.url} rel="external">{site.operator.name}</a> ·
+			<a href="mailto:{site.email}" rel="external">{site.email}</a>
 		</p>
 	</div>
 </footer>
@@ -1029,10 +1002,9 @@
 		color: var(--faint);
 		font-size: 15px;
 	}
-	.pair {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 20px;
+	.platforms figure {
+		max-width: 260px;
+		justify-self: center;
 	}
 	figure {
 		margin: 0;
@@ -1048,9 +1020,6 @@
 	@media (max-width: 860px) {
 		.platforms {
 			grid-template-columns: 1fr;
-		}
-		.pair {
-			max-width: 460px;
 		}
 	}
 
@@ -1089,60 +1058,42 @@
 		}
 	}
 
-	/* Pricing */
-	.plans {
-		display: grid;
-		grid-template-columns: 1fr 1.15fr;
-		gap: 20px;
+	/* Download */
+	.download {
 		margin-top: 36px;
-		max-width: 920px;
-		align-items: stretch;
-	}
-	.plan {
+		max-width: 760px;
 		padding: 28px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.plan ul {
-		margin: 0;
-		padding-left: 1.2em;
-		color: var(--dim);
 		display: grid;
-		align-content: start;
-		gap: 8px;
-		flex: 1;
-	}
-	.plan .button,
-	.plan .store,
-	.plan-stores {
-		align-self: flex-start;
-	}
-	.plan-stores {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-	}
-	.price {
-		font-size: 40px;
-		font-weight: 700;
-		letter-spacing: -0.02em;
-		line-height: 1.1;
-	}
-	.price small {
-		font-size: 16px;
-		font-weight: 500;
-		color: var(--faint);
-		letter-spacing: 0;
-	}
-	.featured {
+		gap: 20px;
 		border: 1px solid color-mix(in srgb, var(--lamp) 55%, var(--stroke));
 		box-shadow: 0 18px 48px rgb(242 181 68 / 10%);
 	}
-	.featured .price {
+	.install {
+		margin: 0;
+		padding-left: 1.4em;
+		display: grid;
+		gap: 10px;
+		color: var(--dim);
+	}
+	.install li::marker {
 		color: var(--lamp);
+		font-weight: 700;
+	}
+	.download .actions {
+		margin-top: 0;
+	}
+	.certificate {
+		display: grid;
+		gap: 4px;
+		font-size: 13px;
+		color: var(--faint);
+	}
+	.certificate code {
+		color: var(--dim);
+		overflow-wrap: anywhere;
 	}
 	.store {
+		justify-self: start;
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
@@ -1153,11 +1104,9 @@
 		font-weight: 600;
 		font-size: 15px;
 	}
-	@media (max-width: 960px) {
-		.plans {
-			grid-template-columns: 1fr;
-			max-width: 560px;
-		}
+	#download .more {
+		display: inline-block;
+		margin-top: 20px;
 	}
 
 	/* FAQ */

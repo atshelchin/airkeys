@@ -2,7 +2,7 @@
 //! transfer transactions for Bitcoin and EVM chains; passkeys computed from the phrase for a
 //! SignThis page — plus the wire protocol that carries them between the offline phone and the
 //! online web app or page
-//! ([`docs/PROTOCOL.md`](https://github.com/mondaylabsltd/airkeys/blob/main/docs/PROTOCOL.md)).
+//! ([`docs/PROTOCOL.md`](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md)).
 //!
 //! Pure functions only: no I/O, no clock, no randomness. Cryptographic primitives come from
 //! RustCrypto; this crate composes them and checks every composition against published test

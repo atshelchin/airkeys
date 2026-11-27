@@ -1,6 +1,6 @@
 [package]
 name = "airkeys-app"
-description = "The Airkeys phone app as a Crux core: every screen and rule, plus the runtime that the iOS and Android shells drive through uniffi (Lumen Code send and receive included)."
+description = "The Airkeys phone app as a Crux core: every screen and rule, plus the runtime that the Android shell drives through uniffi (Lumen Code send and receive included)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,7 +12,7 @@ readme = "../README.md"
 
 [lib]
 name = "airkeys"
-crate-type = ["lib", "staticlib", "cdylib"]
+crate-type = ["lib", "cdylib"]
 
 [dependencies]
 airkeys-wallet = { workspace = true }
