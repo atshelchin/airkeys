@@ -62,8 +62,22 @@ pub enum Screen {
     /// An animated code on screen (Lumen Code). `json` is exactly what it carries; `message`
     /// is the same JSON laid out to read.
     Code { title: String, caption: String, json: String, message: Vec<JsonLine> },
-    /// The camera, reading a request (Lumen Code) or a recovery phrase (QR code).
-    Scan { title: String, hint: String, progress: Option<ScanProgress>, problem: Option<String> },
+    /// The camera, reading a request (Lumen Code) or a recovery phrase (QR code). Over the
+    /// picture: framing guides while `state` is `Searching`, else the code's `outline`; under
+    /// it, `status` and (a request) the progress bar.
+    Scan {
+        title: String,
+        hint: String,
+        state: ScanState,
+        /// "Looking for the code", "Receiving", …: what `state` means, in words.
+        status: String,
+        /// Where the code is in the camera picture, while it is in view.
+        outline: Option<CodeOutline>,
+        /// How far a request has been read: from the start (0 %) for a request, never for a QR
+        /// code, which arrives whole.
+        progress: Option<ScanProgress>,
+        problem: Option<String>,
+    },
     /// A request that passed every check, shown in full before the hold to sign.
     Review { review: ReviewView },
     /// A passkey request from a SignThis page: the line to compare, the nickname to type, the
@@ -201,11 +215,49 @@ pub struct ScopeChoice {
     pub selected: bool,
 }
 
-/// How far a code has been read, in fountain symbols.
+/// How far a code has been read, in fountain symbols (`needed` is 0 until the code has said
+/// how many it takes).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct ScanProgress {
     pub received: u32,
     pub needed: u32,
+    /// What the bar shows, 0 to 1: it never goes back while the screen is up, and is 1 only
+    /// once the message is complete.
+    pub fraction: f32,
+    /// "42%"
+    pub label: String,
+}
+
+/// Where the scan screen stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ScanState {
+    /// No code in view: the framing guides show where to put it.
+    Searching,
+    /// A code is in view (its outline is drawn) and nothing of it has been read yet.
+    Seen,
+    /// A code is in view and arriving: the bar moves.
+    Receiving,
+    /// The message is complete: the next screen follows in a moment.
+    Done,
+}
+
+/// The code as the camera sees it: its four corners in order around it, as fractions (0 to 1)
+/// of the camera picture shown upright — `x` from its left edge, `y` from its top. Draw it with
+/// [`outline_in_view`](crate::runtime::outline_in_view), which places it on a preview that fills
+/// its view (aspect fill), as both phones show the camera.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CodeOutline {
+    pub corners: Vec<Corner>,
+    /// The upright picture's width over its height (0.75 for a 4:3 camera held upright).
+    pub aspect: f32,
+}
+
+/// A point: in a [`CodeOutline`], a fraction of the picture; from `outline_in_view`, in the
+/// view's own units.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct Corner {
+    pub x: f32,
+    pub y: f32,
 }
 
 /// A request as the review screen shows it.

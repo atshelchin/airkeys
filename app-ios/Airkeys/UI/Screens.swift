@@ -86,22 +86,23 @@ struct RootView: View {
             }
         case let .code(title, caption, _, message):
             CodeScreen(title: title, caption: caption, message: message, next: shell.codeFrame, act: act)
-        case let .scan(title, hint, progress, problem):
+        case let .scan(title, hint, state, status, outline, progress, problem):
             Page(title: title, onBack: { act(.back) }, scroll: false) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 20).fill(Color(hex: 0x05060A))
                     if problem == nil && shell.cameraOn {
-                        CameraPreview(session: shell.camera.session).clipShape(RoundedRectangle(cornerRadius: 20))
+                        CameraPreview(session: shell.camera.session)
                     }
-                    Viewfinder()
+                    // where to put the code until one is in view; then its outline
+                    if state == .searching { Viewfinder() }
+                    if let outline { CodeLock(outline: outline, done: state == .done) }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 20))
                 .aspectRatio(0.8, contentMode: .fit)
                 if let problem {
                     Notice(text: problem, color: Ink.danger)
-                } else if let p = progress, p.needed > 0 {
-                    Text(tr("Receiving…", "正在接收…")).font(.akHeading).foregroundStyle(Ink.text)
-                    ProgressView(value: min(1, Double(p.received) / Double(p.needed))).tint(Ink.lamp)
                 } else {
+                    ScanPanel(state: state, status: status, progress: progress)
                     Text(hint).font(.akDim).foregroundStyle(Ink.dim)
                 }
             } actions: {

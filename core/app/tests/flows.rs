@@ -5,8 +5,10 @@
 
 use airkeys::app::ACCOUNTS;
 use airkeys::ops::{Action, RadioState, Request};
-use airkeys::runtime::{AirkeysCore, CameraFrame, Plane, Update};
-use airkeys::view::{Language, NetworkKind, PasskeyView, Screen, ViewModel, WordState};
+use airkeys::runtime::{AirkeysCore, CameraFrame, Plane, Update, outline_in_view};
+use airkeys::view::{
+    CodeOutline, Language, NetworkKind, PasskeyView, ScanState, Screen, ViewModel, WordState,
+};
 use airkeys_wallet::protocol::Message;
 use airkeys_wallet::{Mnemonic, Network, Wallet, bitcoin, evm};
 use lumen::Renderer;
@@ -23,6 +25,8 @@ struct Shell {
     private: bool,
     awake: bool,
     view: ViewModel,
+    /// The camera's clock, in ms: each frame filmed is a 30th of a second after the last.
+    clock: u64,
 }
 
 const OFF: RadioState = RadioState::Off;
@@ -32,7 +36,7 @@ impl Shell {
     fn new() -> Shell {
         let core = AirkeysCore::new();
         let view = core.view();
-        let mut s = Shell { core, camera: false, private: false, awake: false, view };
+        let mut s = Shell { core, camera: false, private: false, awake: false, view, clock: 0 };
         s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
         s
     }
@@ -88,11 +92,18 @@ impl Shell {
             let r = Renderer::new(&tx.layout, tx.mode, 5, 3);
             let mut px = vec![0u32; r.width * r.height];
             r.draw(&frame.cells, &mut px);
-            if let Some(u) = self.core.scan(camera_frame(&px, r.width, r.height)) {
-                self.perform(u);
-            }
+            self.shoot(camera_frame(&px, r.width, r.height));
         }
         panic!("the phone did not finish receiving");
+    }
+
+    /// One camera frame, a 30th of a second after the last.
+    fn shoot(&mut self, mut frame: CameraFrame) {
+        self.clock += 33;
+        frame.time_ms = self.clock;
+        if let Some(u) = self.core.scan(frame) {
+            self.perform(u);
+        }
     }
 
     /// Films a QR code holding `payload`.
@@ -110,9 +121,14 @@ impl Shell {
                 if dark { 0xff10_1010 } else { 0xffff_ffff }
             })
             .collect();
-        if let Some(u) = self.core.scan(camera_frame(&px, side, side)) {
-            self.perform(u);
+        // filmed until the phone has it, and shows it read
+        for _ in 0..30 {
+            if !self.camera {
+                return;
+            }
+            self.shoot(camera_frame(&px, side, side));
         }
+        panic!("the phone did not finish reading");
     }
 
     /// Reads the code on the phone's screen with the reference scanner.
@@ -147,7 +163,12 @@ impl Shell {
 /// (full-range BT.601) with separate U and V planes.
 fn camera_frame(px: &[u32], pw: usize, ph: usize) -> CameraFrame {
     let (w, h) = (1280usize, 720usize);
-    let (ox, oy) = ((w - pw.min(w)) / 2, (h - ph.min(h)) / 2);
+    camera_frame_at(px, pw, ph, (w - pw.min(w)) / 2, (h - ph.min(h)) / 2)
+}
+
+/// The same with the pixels' top-left corner at (`ox`, `oy`) of the frame.
+fn camera_frame_at(px: &[u32], pw: usize, ph: usize, ox: usize, oy: usize) -> CameraFrame {
+    let (w, h) = (1280usize, 720usize);
     let rgb = |x: usize, y: usize| -> (f32, f32, f32) {
         if x >= ox && y >= oy && x - ox < pw && y - oy < ph {
             let p = px[(y - oy) * pw + (x - ox)];
@@ -178,6 +199,8 @@ fn camera_frame(px: &[u32], pw: usize, ph: usize) -> CameraFrame {
         y: Plane { data: yp, row_stride: w as u32, pixel_stride: 1 },
         u: Plane { data: u, row_stride: cw as u32, pixel_stride: 1 },
         v: Plane { data: v, row_stride: cw as u32, pixel_stride: 1 },
+        rotation: 0,
+        time_ms: 0,
     }
 }
 
@@ -1395,4 +1418,230 @@ fn protection_private_screens() {
         s.act(a);
         assert!(!s.private, "{:?}", s.view.screen);
     }
+}
+
+// ------------------------------------------------------------------ the scan screen's overlay
+
+/// What the scan screen shows over and under the camera picture.
+fn scan_overlay(s: &Shell) -> (ScanState, String, Option<CodeOutline>, Option<(f32, String)>) {
+    let Screen::Scan { state, status, outline, progress, .. } = &s.view.screen else {
+        panic!("{:?}", s.view.screen)
+    };
+    (*state, status.clone(), outline.clone(), progress.as_ref().map(|p| (p.fraction, p.label.clone())))
+}
+
+/// A Lumen Code frame of `tx` (5 px a cell, a 3-cell quiet zone) with the code's top-left at
+/// (`ox`, `oy`) of a 1280×720 frame, filmed by a phone held upright: the sensor's frame is turned
+/// a quarter clockwise on the preview.
+fn lumen_frame(tx: &mut Sender, ox: usize, oy: usize) -> CameraFrame {
+    let frame = tx.next_frame();
+    let r = Renderer::new(&tx.layout, tx.mode, 5, 3);
+    let mut px = vec![0u32; r.width * r.height];
+    r.draw(&frame.cells, &mut px);
+    let mut f = camera_frame_at(&px, r.width, r.height, ox - 15, oy - 15);
+    f.rotation = 90;
+    f
+}
+
+fn near(a: f32, b: f32, tolerance: f32) -> bool {
+    (a - b).abs() <= tolerance
+}
+
+#[test]
+fn the_scan_screen_locks_onto_the_code_and_fills_its_bar() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    s.act(Action::Scan);
+    let (state, status, outline, progress) = scan_overlay(&s);
+    assert_eq!((state, status.as_str(), outline), (ScanState::Searching, "Looking for the code", None));
+    assert_eq!(progress, Some((0.0, "0%".to_string())), "the bar is there from the start");
+    // a picture without a code changes nothing
+    assert!(s.core.scan(camera_frame(&[], 0, 0)).is_none());
+
+    // the request as the web app shows it; the code 300 px across, its top-left at (300, 200)
+    // of the sensor's frame
+    let request = evm_request();
+    let prepared = prepare(request.as_bytes(), "airkeys-sign.json", true);
+    let mut tx = Sender::new(&prepared, 1, 2, 60, 60, 0x5157, 0).unwrap();
+    s.shoot(lumen_frame(&mut tx, 300, 200));
+    let (state, status, outline, _) = scan_overlay(&s);
+    assert!(matches!(state, ScanState::Seen | ScanState::Receiving), "{state:?}");
+    assert!(status == "Code found. Hold steady." || status == "Receiving", "{status}");
+    // upright, the 720×1280 picture: the frame's (x, y) is at (720 − y, x), its top-left corner
+    // (300, 200) at (520, 300), its bottom-right (600, 500) at (220, 600)
+    let o = outline.expect("an outline");
+    assert_eq!(o.aspect, 720.0 / 1280.0);
+    let px: Vec<(f32, f32)> = o.corners.iter().map(|c| (c.x * 720.0, c.y * 1280.0)).collect();
+    let want = [(520.0, 300.0), (520.0, 600.0), (220.0, 600.0), (220.0, 300.0)];
+    for (got, want) in px.iter().zip(want) {
+        assert!(near(got.0, want.0, 2.0) && near(got.1, want.1, 2.0), "{px:?}");
+    }
+    // on a 4:5 preview 800 × 1000 that the picture fills (as wide as the view, 1422 high,
+    // centred: 211 cropped above)
+    let on = outline_in_view(o.clone(), 800.0, 1000.0);
+    let k = 800.0 / 720.0;
+    for (c, want) in on.iter().zip(want) {
+        assert!(
+            near(c.x, want.0 * k, 2.5) && near(c.y, want.1 * k - (1280.0 * k - 1000.0) / 2.0, 2.5),
+            "{on:?}"
+        );
+    }
+
+    // filmed to the end: the bar only grows, and is full only when the request is complete
+    let (mut bars, mut done_at) = (vec![], None);
+    for _ in 0..60 {
+        if !matches!(s.view.screen, Screen::Scan { .. }) {
+            break;
+        }
+        let (state, status, outline, progress) = scan_overlay(&s);
+        let (fraction, label) = progress.unwrap();
+        assert_eq!(label, format!("{}%", (fraction * 100.0).floor() as u32));
+        bars.push(fraction);
+        if state == ScanState::Done {
+            assert_eq!((status.as_str(), label.as_str()), ("Received", "100%"));
+            assert!(outline.is_some(), "the outline stays on the code");
+            done_at.get_or_insert(s.clock);
+        } else {
+            assert!(fraction < 1.0);
+        }
+        s.shoot(lumen_frame(&mut tx, 300, 200));
+    }
+    assert!(bars.windows(2).all(|w| w[0] <= w[1]), "{bars:?}");
+    assert_eq!(bars.last(), Some(&1.0));
+    // the complete state shows for a moment, then the review
+    let done_at = done_at.expect("the complete state");
+    assert!(matches!(s.view.screen, Screen::Review { .. }), "{:?}", s.view.screen);
+    assert!(s.clock - done_at >= 350 - 33 && s.clock - done_at < 350 + 66, "{}", s.clock - done_at);
+    assert!(!s.camera);
+}
+
+#[test]
+fn a_code_out_of_view_for_a_moment_is_held() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    s.act(Action::Scan);
+    // a message of many frames (bytes that do not compress): it does not complete here
+    let mut seed = 7u32;
+    let data: Vec<u8> = (0..8000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (seed >> 16) as u8
+        })
+        .collect();
+    let prepared = prepare(&data, "airkeys-sign.json", false);
+    let mut tx = Sender::new(&prepared, 1, 2, 60, 60, 0x5157, 0).unwrap();
+    let mut bars = vec![];
+    for _ in 0..3 {
+        s.shoot(lumen_frame(&mut tx, 300, 200));
+        bars.push(scan_overlay(&s).3.unwrap().0);
+    }
+    let (state, status, held, progress) = scan_overlay(&s);
+    assert_eq!((state, status.as_str()), (ScanState::Receiving, "Receiving"));
+    let (bar, label) = progress.unwrap();
+    assert!(bars.windows(2).all(|w| w[0] < w[1]) && bar < 0.9, "{bars:?}");
+    assert_eq!(label, format!("{}%", (bar * 100.0).floor() as u32));
+    let seen = s.clock;
+    // frames that miss it: the outline stays where it was for 700 ms
+    let empty = camera_frame(&[], 0, 0);
+    while s.clock + 33 < seen + 700 {
+        s.shoot(empty.clone());
+        assert_eq!(scan_overlay(&s).2, held, "held at {} ms", s.clock - seen);
+    }
+    s.shoot(empty.clone());
+    let (state, status, outline, progress) = scan_overlay(&s);
+    assert_eq!((state, status.as_str(), outline), (ScanState::Searching, "Looking for the code", None));
+    assert_eq!(progress.unwrap().0, bar, "the bar keeps what has arrived");
+    // back in view: drawn where it is now, and the reading goes on
+    s.shoot(lumen_frame(&mut tx, 600, 300));
+    let (state, _, outline, progress) = scan_overlay(&s);
+    assert_eq!(state, ScanState::Receiving);
+    assert!(near(outline.unwrap().corners[0].x * 720.0, 720.0 - 300.0, 2.0));
+    assert!(progress.unwrap().0 > bar);
+}
+
+#[test]
+fn a_seedqr_is_outlined_then_read() {
+    let mut s = Shell::new();
+    s.act(Action::Language { language: Language::Zh });
+    s.act(Action::Scan);
+    let (state, status, _, progress) = scan_overlay(&s);
+    assert_eq!(
+        (state, status.as_str(), progress),
+        (ScanState::Searching, "正在寻找二维码", None),
+        "no bar for a QR code"
+    );
+    s.act(Action::Language { language: Language::En });
+    assert_eq!(scan_overlay(&s).1, "Looking for the QR code");
+
+    let seedqr = format!("{}0003", "0000".repeat(11));
+    let code = qrcode::QrCode::new(seedqr.as_bytes()).unwrap();
+    let (n, scale, quiet) = (code.width(), 8, 4);
+    let side = (n + 2 * quiet) * scale;
+    let colors = code.to_colors();
+    let draw = |spoil: bool| -> Vec<u32> {
+        (0..side * side)
+            .map(|i| {
+                let (x, y) = ((i % side) / scale, (i / side) / scale);
+                let inside = x >= quiet && y >= quiet && x < n + quiet && y < n + quiet;
+                // spoilt: the middle of the code (not its finders) painted over
+                let middle = (n / 2 - 4..n / 2 + 4).contains(&(x.wrapping_sub(quiet)))
+                    && (n / 2 - 4..n / 2 + 4).contains(&(y.wrapping_sub(quiet)));
+                let dark = inside && colors[(y - quiet) * n + x - quiet] == qrcode::Color::Dark;
+                if (spoil && middle) || dark { 0xff10_1010 } else { 0xffff_ffff }
+            })
+            .collect()
+    };
+    let (ox, oy) = (200, 100);
+    // a QR code it finds and cannot read yet: outlined, "hold steady"
+    s.shoot(camera_frame_at(&draw(true), side, side, ox, oy));
+    let (state, status, outline, _) = scan_overlay(&s);
+    assert_eq!((state, status.as_str()), (ScanState::Seen, "QR code found. Hold steady."));
+    // not turned (rotation 0): the code's corners as fractions of the 1280×720 frame
+    let o = outline.unwrap();
+    let (x0, y0) = ((ox + quiet * scale) as f32, (oy + quiet * scale) as f32);
+    let x1 = x0 + (n * scale) as f32;
+    assert!(near(o.corners[0].x * 1280.0, x0, 4.0) && near(o.corners[0].y * 720.0, y0, 4.0), "{o:?}");
+    let y1 = y0 + (n * scale) as f32;
+    assert!(near(o.corners[1].x * 1280.0, x1, 4.0) && near(o.corners[1].y * 720.0, y0, 4.0), "{o:?}");
+    assert!(near(o.corners[2].x * 1280.0, x1, 4.0) && near(o.corners[2].y * 720.0, y1, 4.0), "{o:?}");
+    assert!(near(o.corners[3].x * 1280.0, x0, 4.0) && near(o.corners[3].y * 720.0, y1, 4.0), "{o:?}");
+    // read: shown read for a moment, the phrase then filled in
+    s.shoot(camera_frame_at(&draw(false), side, side, ox, oy));
+    let (state, status, outline, _) = scan_overlay(&s);
+    assert_eq!((state, status.as_str()), (ScanState::Done, "Read"));
+    assert!(outline.is_some());
+    assert!(s.camera, "still filming while it shows");
+    s.film_qr(seedqr.as_bytes());
+    let Screen::Import { phrase } = &s.view.screen else { panic!("{:?}", s.view.screen) };
+    assert_eq!(phrase.text.trim_end(), PHRASE);
+}
+
+#[test]
+fn back_while_a_code_shows_read_drops_it() {
+    let mut s = Shell::new();
+    s.act(Action::Scan);
+    let seedqr = format!("{}0003", "0000".repeat(11));
+    let code = qrcode::QrCode::new(seedqr.as_bytes()).unwrap();
+    let n = code.width();
+    let px: Vec<u32> = code
+        .to_colors()
+        .iter()
+        .map(|c| if *c == qrcode::Color::Dark { 0xff10_1010 } else { 0xffff_ffff })
+        .collect();
+    // one cell a pixel is too small to read: scaled up 8×, with a white border
+    let side = (n + 8) * 8;
+    let big: Vec<u32> = (0..side * side)
+        .map(|i| {
+            let (x, y) = ((i % side) / 8, (i / side) / 8);
+            if x >= 4 && y >= 4 && x < n + 4 && y < n + 4 { px[(y - 4) * n + x - 4] } else { 0xffff_ffff }
+        })
+        .collect();
+    s.shoot(camera_frame(&big, side, side));
+    assert_eq!(scan_overlay(&s).0, ScanState::Done);
+    assert!(matches!(s.act(Action::Back), Screen::Welcome));
+    for _ in 0..20 {
+        s.shoot(camera_frame(&big, side, side));
+    }
+    assert!(matches!(s.view.screen, Screen::Welcome), "{:?}", s.view.screen);
+    assert!(!s.camera);
 }

@@ -20,6 +20,7 @@ app/       airkeys-app (lib `airkeys`): the Crux app + the runtime the shells ca
   app        events → phases → view model; platform requests derived from the phase
   view, ops  what crosses the FFI: screens, actions, requests
   runtime    AirkeysCore: dispatch / scan camera frames / code frames to show (Lumen Code, QR)
+  sight      where the code is in the camera picture: the outline the scan screen draws
 bindgen/   the uniffi-bindgen binary (Kotlin, Swift)
 e2e/       signing and recovery checked against real chain software (Node)
 scripts/   build-android.sh, build-ios.sh

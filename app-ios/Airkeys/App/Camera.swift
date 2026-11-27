@@ -12,7 +12,8 @@ enum CameraProblem {
 
 /// The back camera for reading codes (the web app's, or a SeedQR): 720p Y′CbCr frames to the
 /// core, and a preview to aim with. Late frames are dropped while a scan runs, so scanning paces
-/// itself.
+/// itself. The preview shows the same picture as the frames (one format), so the core's outline
+/// of the code, a fraction of the frame, lies on the code in the preview.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "airkeys.camera")
@@ -84,12 +85,18 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let cRows = CVPixelBufferGetHeightOfPlane(px, 1)
         let yData = Data(bytes: y, count: yStride * h)
         let cData = Data(bytes: c, count: cStride * cRows)
+        // the turn that shows the frame upright on the portrait preview: the output's buffers are
+        // the sensor's (landscape, 0°) unless its connection turns them
+        let rotation = UInt32(((90 - Int(connection.videoRotationAngle.rounded())) % 360 + 360) % 360)
+        let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         // biplanar 4:2:0: Cb and Cr interleaved in one plane, two bytes per sample
         let frame = CameraFrame(
             width: UInt32(w), height: UInt32(h),
             y: Plane(data: yData, rowStride: UInt32(yStride), pixelStride: 1),
             u: Plane(data: cData, rowStride: UInt32(cStride), pixelStride: 2),
-            v: Plane(data: cData.dropFirst(1), rowStride: UInt32(cStride), pixelStride: 2)
+            v: Plane(data: cData.dropFirst(1), rowStride: UInt32(cStride), pixelStride: 2),
+            rotation: rotation,
+            timeMs: seconds.isFinite && seconds > 0 ? UInt64(seconds * 1000) : 0
         )
         onFrame(frame)
     }

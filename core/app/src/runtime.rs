@@ -4,6 +4,7 @@
 //! ```text
 //!  shell ── dispatch(action) ──► core ──► Update { view, requests }
 //!  camera thread ── scan(frame) ──► Lumen Code or QR reader ──► Update when something changed
+//!                                     (the code's outline, progress, the message)
 //!  display link ── code_frame(area) ──► Lumen Code sender ──► the next frame's pixels
 //! ```
 //!
@@ -13,7 +14,8 @@
 
 use crate::app::{Airkeys, Effect, Event};
 use crate::ops::{Action, CodeOp, Request};
-use crate::view::ViewModel;
+use crate::sight::{DONE_MS, Picture, Sight};
+use crate::view::{CodeOutline, Corner, ViewModel};
 use crux_core::Core;
 use lumen::Renderer;
 use lumen::scan::{Scanner, YuvImage};
@@ -59,6 +61,13 @@ pub struct CameraFrame {
     pub y: Plane,
     pub u: Plane,
     pub v: Plane,
+    /// Degrees clockwise that turn the frame upright as the preview shows it (CameraX:
+    /// `rotationDegrees`; a portrait phone's back camera: 90). The back camera only: never
+    /// mirrored.
+    pub rotation: u32,
+    /// When the frame was captured, in milliseconds on a clock that only goes forward (the
+    /// camera's own timestamps): only the time between frames counts.
+    pub time_ms: u64,
 }
 
 /// A code frame: one pixel per cell (RGBA, quiet zone included). Draw it scaled up with
@@ -86,13 +95,21 @@ struct Reception {
     reader: Reader,
     y: Vec<u8>,
     cbcr: Vec<u8>,
+    sight: Sight,
+    /// The complete message and when it completed: it goes to the app once the complete state
+    /// has shown for [`DONE_MS`].
+    finished: Option<(Event, u64)>,
 }
 
-/// The last camera image may show a SeedQR: it is wiped when reading stops.
+/// The last camera image may show a SeedQR, and so may a QR code read and not yet handed on:
+/// both are wiped when reading stops.
 impl Drop for Reception {
     fn drop(&mut self) {
         self.y.zeroize();
         self.cbcr.zeroize();
+        if let Some((Event::Received(b) | Event::QrScanned(b), _)) = &mut self.finished {
+            b.zeroize();
+        }
     }
 }
 
@@ -132,20 +149,32 @@ impl AirkeysCore {
         lock(&self.core).view()
     }
 
-    /// A camera frame, from any thread. Returns an update when it moved the reading on
-    /// (progress, a complete message, a QR code); `None` otherwise. Frames that arrive while
-    /// nothing is being read are ignored.
+    /// A camera frame, from any thread. Returns an update when it changed what the scan screen
+    /// shows (the code's outline, progress) or moved the reading on (a complete message, a QR
+    /// code); `None` otherwise. Frames that arrive while nothing is being read are ignored.
     pub fn scan(&self, frame: CameraFrame) -> Option<Update> {
-        let event = {
+        let events = {
             let mut recv = lock(&self.recv);
             let r = recv.as_mut()?;
-            let event = r.scan(&frame)?;
-            if matches!(event, Event::Received(_) | Event::QrScanned(_)) {
+            let events = r.scan(&frame);
+            if events.iter().any(|e| matches!(e, Event::Received(_) | Event::QrScanned(_))) {
                 *recv = None;
             }
-            event
+            events
         };
-        Some(self.event(event))
+        let mut update: Option<Update> = None;
+        for event in events {
+            let next = self.event(event);
+            update = Some(match update {
+                Some(mut u) => {
+                    u.view = next.view;
+                    u.requests.extend(next.requests);
+                    u
+                }
+                None => next,
+            });
+        }
+        update
     }
 
     /// A complete message that arrived without the camera — automated device tests, where
@@ -179,6 +208,15 @@ impl AirkeysCore {
 #[uniffi::export]
 pub fn code_fps() -> u32 {
     CODE_FPS
+}
+
+/// Where to draw `outline` (`Screen::Scan`) in a view `width` × `height` (any unit) that shows
+/// the camera picture scaled to fill it, centred, the rest cropped: Android's `PreviewView`
+/// (`FILL_CENTER`), iOS's preview layer (`resizeAspectFill`). The corners in order, in the
+/// view's units; some may lie outside it.
+#[uniffi::export]
+pub fn outline_in_view(outline: CodeOutline, width: f32, height: f32) -> Vec<Corner> {
+    crate::sight::in_view(&outline, width, height)
 }
 
 /// How many account numbers the phone offers: #0 to `account_count() - 1`, a page of 100 at a
@@ -306,7 +344,7 @@ impl Reader {
 
 impl Reception {
     fn new(reader: Reader) -> Reception {
-        Reception { reader, y: Vec::new(), cbcr: Vec::new() }
+        Reception { reader, y: Vec::new(), cbcr: Vec::new(), sight: Sight::default(), finished: None }
     }
 
     /// Copies the frame into the tightly packed layout the scanner reads; `false` when the
@@ -351,45 +389,88 @@ impl Reception {
         true
     }
 
-    fn scan(&mut self, frame: &CameraFrame) -> Option<Event> {
-        if !self.pack(frame) {
-            return None;
+    /// What a frame changed: the code's outline, the progress, then the message once the
+    /// complete state has shown (and nothing more is read after it).
+    fn scan(&mut self, frame: &CameraFrame) -> Vec<Event> {
+        let now = frame.time_ms;
+        if let Some((_, at)) = &self.finished {
+            if now.saturating_sub(*at) < DONE_MS {
+                return Vec::new();
+            }
+            return self.finished.take().map(|(event, _)| event).into_iter().collect();
         }
-        let (w, h) = (frame.width as usize, frame.height as usize);
+        if !self.pack(frame) {
+            return Vec::new();
+        }
+        let (corners, progress, complete) = self.read(frame.width as usize, frame.height as usize);
+        let picture = Picture::new(frame.width, frame.height, frame.rotation);
+        let seen = self.sight.frame(picture, corners, now);
+        let mut events: Vec<Event> = progress.into_iter().collect();
+        if let Some(message) = complete {
+            events.push(Event::Seen { outline: self.sight.shown(), done: true });
+            self.finished = Some((message, now));
+        } else if let Some(outline) = seen {
+            events.push(Event::Seen { outline, done: false });
+        }
+        events
+    }
+
+    /// Reads the packed frame: where the code is (frame pixels, its corners in order around
+    /// it), the progress when it changed, and the message when it is complete.
+    fn read(&mut self, w: usize, h: usize) -> (Option<[[f32; 2]; 4]>, Option<Event>, Option<Event>) {
         match &mut self.reader {
             Reader::Qr => {
                 let y = &self.y;
                 let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, yy| y[yy * w + x]);
+                let mut corners = None;
                 for grid in img.detect_grids() {
+                    let at = qr_corners(&grid.bounds, rqrr::BitGrid::size(&grid.grid));
+                    corners.get_or_insert(at);
                     let mut payload = Vec::new();
                     if grid.decode_to(&mut payload).is_ok() {
-                        return Some(Event::QrScanned(payload));
+                        return (Some(at), None, Some(Event::QrScanned(payload)));
                     }
                 }
-                None
+                (corners, None, None)
             }
             Reader::Lumen { scanner, receiver, progress } => {
                 let img = YuvImage { width: w, height: h, y: &self.y, cbcr: &self.cbcr };
                 let result = scanner.scan_yuv(&img, None, None);
                 if !result.ok {
-                    return None;
+                    return (None, None, None);
                 }
+                let corners = result.stats.as_ref().map(|s| s.corners.map(|[x, y]| [x as f32, y as f32]));
                 for cw in result.codewords.iter().filter(|c| c.ok) {
                     if let Some(bytes) = &cw.bytes {
                         receiver.push(bytes);
                     }
                 }
                 if let Some(Finish::File { bytes, .. }) = receiver.try_finish() {
-                    return Some(Event::Received(bytes));
+                    return (corners, None, Some(Event::Received(bytes)));
                 }
-                let p = receiver.progress()?;
-                let now = (p.received, p.needed.unwrap_or(0));
-                if now == *progress {
-                    return None;
-                }
-                *progress = now;
-                Some(Event::Progress { received: now.0, needed: now.1 })
+                let changed = receiver.progress().and_then(|p| {
+                    let now = (p.received, p.needed.unwrap_or(0));
+                    (now != *progress).then(|| {
+                        *progress = now;
+                        Event::Progress { received: now.0, needed: now.1 }
+                    })
+                });
+                (corners, changed, None)
             }
         }
     }
+}
+
+/// The corners of a QR code `size` modules across. rqrr places the far ones a module past the
+/// code (at `size + 1`, where quirc, which it ports, has `size`); they are brought back along
+/// the quadrilateral it found.
+fn qr_corners(bounds: &[rqrr::Point; 4], size: usize) -> [[f32; 2]; 4] {
+    let [tl, tr, br, bl] = bounds.map(|p| [p.x as f32, p.y as f32]);
+    let t = size as f32 / (size as f32 + 1.0);
+    let at = |u: f32, v: f32| {
+        std::array::from_fn(|i| {
+            tl[i] * (1.0 - u) * (1.0 - v) + tr[i] * u * (1.0 - v) + br[i] * u * v + bl[i] * (1.0 - u) * v
+        })
+    };
+    [tl, at(t, 0.0), at(t, t), at(0.0, t)]
 }

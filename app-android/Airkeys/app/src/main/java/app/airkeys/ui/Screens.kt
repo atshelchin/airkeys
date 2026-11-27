@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
@@ -66,6 +65,7 @@ import app.airkeys.core.PhraseInput
 import app.airkeys.core.RadioKind
 import app.airkeys.core.RadioState
 import app.airkeys.core.ReviewView
+import app.airkeys.core.ScanState
 import app.airkeys.core.Screen
 import app.airkeys.core.ViewModel
 import app.airkeys.core.WordState
@@ -164,21 +164,15 @@ private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int
             }) {
                 Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF05060A))) {
                     if (s.problem == null) camera()
-                    Viewfinder()
+                    // where to put the code until one is in view; then its outline
+                    if (s.state == ScanState.SEARCHING) Viewfinder()
+                    s.outline?.let { CodeLock(it, done = s.state == ScanState.DONE) }
                 }
-                val p = s.progress
-                when {
-                    s.problem != null -> Notice(s.problem!!, Ink.danger)
-                    p != null && p.needed > 0u -> {
-                        Text(tr("Receiving…", "正在接收…"), style = Type.heading)
-                        LinearProgressIndicator(
-                            progress = { (p.received.toFloat() / p.needed.toFloat()).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                            color = Ink.lamp,
-                            trackColor = Ink.raised,
-                        )
-                    }
-                    else -> Text(s.hint, style = Type.dim)
+                if (s.problem != null) {
+                    Notice(s.problem!!, Ink.danger)
+                } else {
+                    ScanPanel(s.state, s.status, s.progress)
+                    Text(s.hint, style = Type.dim)
                 }
             }
             is Screen.Review -> Review(s.review, act)

@@ -13,6 +13,10 @@ message changes.
   message types in protocol version 1). Passkeys are computed from the phrase and a nickname
   of 1–32 letters a–z and digits 0–9 (SLIP-10 on P-256, ES256) and never stored. The phone shows the site, the passkey's mark and
   the start of the hash to compare with the page, and says that it signs what it cannot read.
+- Scanning as in the Lumen Code app: a green frame locks onto the code (Lumen Code or QR) and
+  follows it, held for 0.7 s when a frame misses it; under the camera, where the scan stands and
+  a request's progress bar, which never goes back and is full only when the request is complete.
+  The complete state shows for 0.35 s before the next screen.
 
 ### Changed
 

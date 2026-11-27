@@ -48,6 +48,9 @@ pub enum Event {
     Progress { received: u32, needed: u32 },
     /// The payload of a QR code (from the runtime).
     QrScanned(Vec<u8>),
+    /// Where the code is in the camera picture (from the runtime): `None` once it has been out
+    /// of view for a moment. `done`: the message is complete, and arrives in a moment.
+    Seen { outline: Option<CodeOutline>, done: bool },
 }
 
 /// Sizes, never contents: a QR code may hold a recovery phrase.
@@ -58,6 +61,7 @@ impl std::fmt::Debug for Event {
             Event::Received(b) => write!(f, "Received({} bytes)", b.len()),
             Event::Progress { received, needed } => write!(f, "Progress({received}/{needed})"),
             Event::QrScanned(b) => write!(f, "QrScanned({} bytes)", b.len()),
+            Event::Seen { outline, done } => write!(f, "Seen({}, done: {done})", outline.is_some()),
         }
     }
 }
@@ -99,7 +103,12 @@ enum Phase {
     },
     Scan {
         purpose: Purpose,
+        /// Fountain symbols received and needed, as the runtime last reported them.
         progress: Option<(u32, u32)>,
+        /// The bar: the most it has shown on this screen.
+        bar: f32,
+        outline: Option<CodeOutline>,
+        done: bool,
         problem: Option<Text>,
         typed: Option<Zeroizing<String>>,
     },
@@ -603,7 +612,15 @@ impl Airkeys {
 
             // ---------------------------------------------------------- scanning, signing
             Action::Scan => {
-                let scan = |purpose, typed| Phase::Scan { purpose, progress: None, problem: None, typed };
+                let scan = |purpose, typed| Phase::Scan {
+                    purpose,
+                    progress: None,
+                    bar: 0.0,
+                    outline: None,
+                    done: false,
+                    problem: None,
+                    typed,
+                };
                 let next = match &model.phase {
                     // "try again" after a failure
                     Phase::Scan { purpose, typed, problem: Some(_), .. } => {
@@ -1033,8 +1050,21 @@ impl App for Airkeys {
                 cmd
             }
             Event::Progress { received, needed } => {
-                if let Phase::Scan { progress, .. } = &mut model.phase {
+                if let Phase::Scan { progress, bar, .. } = &mut model.phase {
                     *progress = Some((received, needed));
+                    // a code that has said how much it takes; short of 1 until it is complete
+                    // (a fountain code may need a few more symbols than that), and never back:
+                    // a failed file check, or another code, starts the count again
+                    if needed > 0 {
+                        *bar = bar.max((received as f32 / needed as f32).min(0.99));
+                    }
+                }
+                Command::done()
+            }
+            Event::Seen { outline: seen, done: complete } => {
+                if let Phase::Scan { outline, done, .. } = &mut model.phase {
+                    *outline = seen;
+                    *done = complete;
                 }
                 Command::done()
             }
@@ -1137,7 +1167,7 @@ impl App for Airkeys {
                 json: json.clone(),
                 message: crate::view::lay_out_json(json),
             },
-            (Phase::Scan { purpose, progress, problem, .. }, _) => {
+            (Phase::Scan { purpose, progress, bar, outline, done, problem, .. }, _) => {
                 let (title, hint) = match purpose {
                     Purpose::Request => (
                         ("Scan request", "扫描请求"),
@@ -1154,10 +1184,42 @@ impl App for Airkeys {
                         ),
                     ),
                 };
+                let (received, needed) = progress.unwrap_or((0, 0));
+                // a problem stops the camera: nothing in view until "try again"
+                let (outline, done) = if problem.is_some() { (&None, &false) } else { (outline, done) };
+                let state = match (done, outline) {
+                    (true, _) => ScanState::Done,
+                    (false, None) => ScanState::Searching,
+                    (false, Some(_)) if received > 0 => ScanState::Receiving,
+                    (false, Some(_)) => ScanState::Seen,
+                };
+                let status = match (purpose, state) {
+                    (Purpose::Request, ScanState::Searching) => ("Looking for the code", "正在寻找动态码"),
+                    (Purpose::Request, ScanState::Seen) => {
+                        ("Code found. Hold steady.", "已找到动态码，请保持稳定")
+                    }
+                    (Purpose::Request, ScanState::Receiving) => ("Receiving", "正在接收"),
+                    (Purpose::Request, ScanState::Done) => ("Received", "已接收"),
+                    (Purpose::Phrase, ScanState::Searching) => ("Looking for the QR code", "正在寻找二维码"),
+                    (Purpose::Phrase, ScanState::Seen | ScanState::Receiving) => {
+                        ("QR code found. Hold steady.", "已找到二维码，请保持稳定")
+                    }
+                    (Purpose::Phrase, ScanState::Done) => ("Read", "已读取"),
+                };
+                let fraction = if *done { 1.0 } else { *bar };
                 Screen::Scan {
                     title: pick(title),
                     hint: pick(hint),
-                    progress: progress.map(|(received, needed)| ScanProgress { received, needed }),
+                    state,
+                    status: pick(status),
+                    outline: outline.clone(),
+                    // a QR code has no parts to count
+                    progress: (*purpose == Purpose::Request).then(|| ScanProgress {
+                        received,
+                        needed,
+                        fraction,
+                        label: format!("{}%", (fraction * 100.0).floor() as u32),
+                    }),
                     problem: problem.as_ref().map(say),
                 }
             }
