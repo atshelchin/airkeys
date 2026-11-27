@@ -21,9 +21,16 @@ never an account's public key, so an account's key stays unknown until the accou
   any security key, it signs a hash it cannot read: what is signed is what that page shows, so
   use a page you trust. Creating a passkey gives the page that passkey's public key, and nothing
   of any account. In short, for people: [airkeys.app/passkey](https://airkeys.app/passkey/).
+- **A Safe owner**: an EVM account also signs EIP-712 typed data and messages for a wallet, so it
+  can be one owner of a Safe multisig ([protocol](docs/PROTOCOL.md#10--typed-data-and-messages--wallet--phone)).
+  This is blind signing, apart from transfers, and the phone says so: it computes the digest
+  itself, shows its first 8 hex digits and what the data's own fields say (a Safe transaction's
+  Safe, `to`, `value`, call or delegatecall), and leaves the rest to [Elume](https://elume.dev),
+  which reads the same code and shows the same digits. Like a transaction, a signature reveals
+  the account's public key.
 - **Web app** (a static site, also a browser extension) reads balances, prepares transfers for
-  the phone to sign and broadcasts them. It holds addresses only: it never sees or creates a
-  recovery phrase and cannot sign.
+  the phone to sign and broadcasts them, and takes typed data or a message for an EVM account to
+  sign. It holds addresses only: it never sees or creates a recovery phrase and cannot sign.
 - The two talk through animated codes ([Lumen Code](https://github.com/atshelchin/lumen-code))
   that one screen shows and the other's camera reads. Every message is readable JSON
   ([protocol](docs/PROTOCOL.md)).

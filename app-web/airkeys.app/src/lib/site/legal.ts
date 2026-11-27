@@ -42,7 +42,7 @@ export const en: Legal = {
 			{
 				title: 'What Airkeys is',
 				paragraphs: [
-					'Airkeys is self-custody software. The phone app reads a recovery phrase you already have, keeps it in memory while the wallet is open, and signs transfers you approve on the phone. The web companion shows what the addresses your phone shared hold, prepares transfers for the phone to sign and broadcasts what the phone signed.',
+					'Airkeys is self-custody software. The phone app reads a recovery phrase you already have, keeps it in memory while the wallet is open, and signs transfers, typed data and messages you approve on the phone. The web companion shows what the addresses your phone shared hold, prepares transfers, typed data and messages for the phone to sign, and broadcasts what the phone signed.',
 					'Airkeys is not a bank, exchange, broker or custodian. We never hold your funds, your recovery phrase or your keys, and we cannot see, move, freeze or recover them. The web companion never sees a recovery phrase, never creates a wallet and cannot sign.'
 				]
 			},
@@ -126,7 +126,7 @@ export const en: Legal = {
 				paragraphs: [
 					'The Android app works only while every radio is off, and sends nothing anywhere: it does not even have the permission to use the internet. Your recovery phrase and passphrase stay in the phone’s memory while the wallet is open and are wiped when you close it; nothing is written to the phone’s storage or included in backups.',
 					'The camera reads codes — the web companion’s, or a SeedQR — on the phone itself. Images are not stored and never leave the phone.',
-					'Codes the phone shows carry addresses and signed transactions, never a key. You choose which accounts to show.'
+					'Codes the phone shows carry addresses, signed transactions and signatures, never a key. You choose which accounts to show.'
 				]
 			},
 			{
@@ -196,7 +196,7 @@ export const zh: Legal = {
 			{
 				title: 'Airkeys 是什么',
 				paragraphs: [
-					'Airkeys 是自托管软件。手机 App 读取你已有的助记词，在钱包打开期间把它保存在内存中，并签署你在手机上确认的转账。网页助手显示手机分享的地址里有什么资产，准备转账交给手机签名，并广播手机签好的交易。',
+					'Airkeys 是自托管软件。手机 App 读取你已有的助记词，在钱包打开期间把它保存在内存中，并签署你在手机上确认的转账、类型化数据和消息。网页助手显示手机分享的地址里有什么资产，准备转账、类型化数据和消息交给手机签名，并广播手机签好的交易。',
 					'Airkeys 不是银行、交易所、经纪商或托管方。我们从不持有你的资产、助记词或密钥，也无法查看、转移、冻结或找回它们。网页助手从不接触助记词、不生成钱包，也无法签名。'
 				]
 			},
@@ -277,7 +277,7 @@ export const zh: Legal = {
 				paragraphs: [
 					'Android App 只在所有无线模块关闭时工作，不向任何地方发送任何内容：它甚至没有联网权限。助记词和密码短语在钱包打开期间只保存在手机内存中，关闭时即被清除；不会写入手机存储，也不会进入备份。',
 					'摄像头在手机本地读取动态码（网页助手的，或 SeedQR）。图像不会保存，也从不离开手机。',
-					'手机显示的动态码只包含地址和已签名的交易，从不包含密钥。显示哪些账户由你选择。'
+					'手机显示的动态码只包含地址、已签名的交易和签名，从不包含密钥。显示哪些账户由你选择。'
 				]
 			},
 			{

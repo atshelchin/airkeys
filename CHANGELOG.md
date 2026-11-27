@@ -9,6 +9,23 @@ message changes.
 
 ### Added
 
+- An EVM account can be an owner of a Safe multisig: it signs EIP-712 typed data and EIP-191
+  personal messages for a wallet (PROTOCOL §10, two new message types in protocol version 1,
+  `evm-sign` and `evm-signed`). This is blind signing, apart from transfers, and the phone says
+  so: it computes the digest itself and shows its first 8 hex digits, which the wallet and Elume
+  (elume.dev, filming the same code) show too, and what the data's own fields say. For exactly
+  Safe's `SafeTx`: the Safe, the network, `to`, `value` and `operation`, a delegatecall marked as
+  dangerous, and that it does not decode `data`; a message as text, its invisible characters
+  written out, or as hex. Typed data is read strictly and refused whole when anything is off.
+  Test vectors in `core/wallet/tests/data/evm-sign-vectors.json`, cross-checked with viem,
+  ethers, SignThis's core and Foundry `cast`; `core/e2e/safe.mjs` runs a 2-of-3 Safe 1.4.1 on a
+  mainnet fork with the phone as an owner.
+- Web app: on an EVM account's page, **Sign a Safe transaction or a message**: paste typed data
+  (from any Safe tool) or a message, see its digits, show the request to the phone as a code,
+  scan the reply, and copy the signature once the page has checked it (the same request, the
+  digest it computed itself, a signature that recovers to the account).
+- The `sign` example of the core signs `evm-sign` requests too.
+
 - Passkey mode: to a SignThis signing page the phone is a security key (PROTOCOL §9, two new
   message types in protocol version 1). Passkeys are computed from the phrase and a nickname
   of 1–32 letters a–z and digits 0–9 (SLIP-10 on P-256, ES256) and never stored. The phone shows the site, the passkey's mark and

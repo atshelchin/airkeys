@@ -9,6 +9,7 @@
   },
   "scripts": {
     "evm": "node evm.mjs",
+    "safe": "node safe.mjs",
     "bitcoin": "node bitcoin.mjs",
     "recovery": "node recovery.mjs"
   }

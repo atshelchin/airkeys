@@ -4,6 +4,7 @@
 	import Home from '#lib/app/Home.svelte';
 	import AccountPage from '#lib/app/AccountPage.svelte';
 	import Send from '#lib/app/Send.svelte';
+	import EvmSign from '#lib/app/EvmSign.svelte';
 	import Connect from '#lib/app/Connect.svelte';
 	import Settings from '#lib/app/Settings.svelte';
 	import Mark from '#lib/ui/Mark.svelte';
@@ -26,7 +27,8 @@
 		| { name: 'connect' }
 		| { name: 'settings' }
 		| { name: 'account'; account: Account }
-		| { name: 'send'; account: Account; asset: Asset; move?: boolean };
+		| { name: 'send'; account: Account; asset: Asset; move?: boolean }
+		| { name: 'sign'; account: Account };
 	// Every view is an entry in the browser's history, so Back and Forward move between them.
 	// The entry holds the view's place in `trail`; after a reload the trail is gone, and the
 	// app starts again from Home.
@@ -134,7 +136,11 @@
 			send={(asset) => go({ name: 'send', account, asset })}
 			tokens={() => go({ name: 'settings' })}
 			move={(asset) => go({ name: 'send', account, asset, move: true })}
+			sign={() => go({ name: 'sign', account })}
 		/>
+	{:else if view.name === 'sign'}
+		{@const account = view.account}
+		<EvmSign {account} back={() => back({ name: 'account', account })} />
 	{:else if view.name === 'send'}
 		{@const account = view.account}
 		{@const moving = !!view.move}

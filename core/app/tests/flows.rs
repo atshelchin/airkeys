@@ -10,7 +10,8 @@ use airkeys::runtime::{
     AirkeysCore, CameraFrame, CameraPlanes, CodeArea, Plane, PlaneAt, Update, outline_in_view,
 };
 use airkeys::view::{
-    CodeOutline, Language, NetworkKind, PasskeyView, ScanState, Screen, Speed, ViewModel, WordState,
+    CodeOutline, EvmSignView, Language, NetworkKind, PasskeyView, ScanState, Screen, Speed, ViewModel,
+    WordState,
 };
 use airkeys_wallet::protocol::Message;
 use airkeys_wallet::{Mnemonic, Network, Wallet, bitcoin, evm};
@@ -1107,6 +1108,271 @@ fn a_passkey_request_waits_for_the_phone_to_be_offline() {
     }
 }
 
+// ---------------------------------------------------------------- typed data and messages (PROTOCOL §10)
+
+/// A case of the evm-sign test vectors (PROTOCOL §10, see `core/wallet/src/evm_sign_vectors.rs`).
+fn evm_vector(list: &str, name: &str) -> serde_json::Value {
+    let all: serde_json::Value =
+        serde_json::from_str(include_str!("../../wallet/tests/data/evm-sign-vectors.json")).unwrap();
+    all[list]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == name)
+        .unwrap_or_else(|| panic!("{name}"))
+        .clone()
+}
+
+/// Films the request of a valid vector, after opening the test wallet.
+fn evm_sign_request(s: &mut Shell, name: &str) -> (EvmSignView, serde_json::Value) {
+    let x = evm_vector("valid", name);
+    s.open(PHRASE, "");
+    s.act(Action::Scan);
+    s.film(&json_of(&x, "request"));
+    assert!(!s.camera, "the camera turns off once the request is in");
+    let Screen::EvmSign { sign } = s.view.screen.clone() else { panic!("{name}: {:?}", s.view.screen) };
+    (sign, x)
+}
+
+fn field<'a>(v: &'a EvmSignView, label: &str) -> &'a airkeys::view::SignField {
+    v.fields.iter().find(|f| f.label == label).unwrap_or_else(|| panic!("no {label}: {:?}", v.fields))
+}
+
+#[test]
+fn evm_sign_a_safe_transaction() {
+    let mut s = Shell::new();
+    let (v, x) = evm_sign_request(&mut s, "safeTokenTransfer");
+    assert_eq!(v.title, "Safe transaction");
+    assert_eq!(v.digits, json_of(&x, "digits"), "the digits the wallet and Elume show");
+    assert_eq!(v.digits, "795ac3d2");
+    assert!(
+        v.statement.contains("cannot read") && v.statement.contains("Elume (elume.dev)"),
+        "{}",
+        v.statement
+    );
+    assert!(v.statement.contains("does not decode its data"), "{}", v.statement);
+    assert!(v.digits_hint.contains("same"), "{}", v.digits_hint);
+    assert_eq!((v.account.as_str(), v.from_index), ("Signs with account #0", 0));
+    assert_eq!(v.from_address, "0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158");
+    let labels: Vec<&str> = v.fields.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["Safe", "Network", "To", "Value", "Operation", "Data"]);
+    let safe = field(&v, "Safe");
+    assert_eq!(
+        (safe.value.as_str(), safe.address),
+        ("0x4F2083f5fBede34C2714aFfb3105539775f7FE64", true),
+        "whole"
+    );
+    assert_eq!(field(&v, "Network").value, "Ethereum · chain 1");
+    assert_eq!(field(&v, "To").value, "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48");
+    assert_eq!(field(&v, "Value").value, "0 ETH");
+    assert_eq!((field(&v, "Operation").value.as_str(), field(&v, "Operation").danger), ("Call", false));
+    assert_eq!(field(&v, "Data").value, "68 bytes, not decoded by the phone");
+    assert!(v.warnings.is_empty(), "{:?}", v.warnings);
+    assert!(
+        v.notices.iter().any(|n| n.contains("reveals the public key of EVM account #0")),
+        "{:?}",
+        v.notices
+    );
+    assert_eq!(v.details[0].value, json_of(&x, "digest"), "the whole digest, first");
+    assert!(v.message.is_none() && !v.testnet);
+    assert!(!s.private, "nothing secret on screen");
+    assert!(s.core.code_frame(AREA).is_none(), "nothing leaves the phone while reviewing");
+
+    let Screen::Code { title, caption, json, .. } = s.act(Action::Sign).clone() else {
+        panic!("{:?}", s.view.screen)
+    };
+    assert_eq!(title, "Signed");
+    assert_eq!(caption, "Show this to the wallet that asked. It holds the signature and no key.");
+    assert_eq!(s.read_code(), json, "the camera reads exactly the JSON on screen");
+    assert_eq!(json, json_of(&x, "reply"), "byte for byte the vectors' reply");
+    assert!(matches!(s.act(Action::Done), Screen::Home { .. }));
+}
+
+#[test]
+fn evm_sign_a_delegatecall_is_marked() {
+    let mut s = Shell::new();
+    let (v, x) = evm_sign_request(&mut s, "safeMultiSend");
+    let op = field(&v, "Operation");
+    assert_eq!((op.value.as_str(), op.danger), ("Delegatecall", true));
+    assert_eq!(field(&v, "Network").value, "Base · chain 8453");
+    assert_eq!(field(&v, "To").value, "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526");
+    assert!(
+        v.warnings[0].starts_with(
+            "Delegatecall: the code at 0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526 runs as the Safe itself"
+        ),
+        "{:?}",
+        v.warnings
+    );
+    let (json, _) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "reply"));
+    // a refund, and a call to the Safe itself
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "safeEthWithRefund");
+    assert_eq!(field(&v, "Value").value, "1.5 ETH");
+    assert_eq!(field(&v, "Data").value, "None");
+    assert!(
+        v.warnings
+            .iter()
+            .any(|w| w.contains("pays back the gas")
+                && w.contains("0x2222222222222222222222222222222222222222")),
+        "{:?}",
+        v.warnings
+    );
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "safeAddOwner");
+    assert!(v.notices.iter().any(|n| n.contains("calls the Safe itself")), "{:?}", v.notices);
+}
+
+#[test]
+fn evm_sign_typed_data_that_is_not_a_safe_transaction() {
+    let mut s = Shell::new();
+    let (v, x) = evm_sign_request(&mut s, "mail");
+    assert_eq!(v.title, "Typed data");
+    assert_eq!(v.digits, "be609aee", "EIP-712's own example");
+    let labels: Vec<&str> = v.fields.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["Type", "Domain", "Network", "Contract"]);
+    assert_eq!(field(&v, "Type").value, "Mail");
+    assert_eq!(field(&v, "Domain").value, "Ether Mail");
+    assert_eq!(field(&v, "Contract").value, "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC");
+    assert!(!v.statement.contains("Safe"), "{}", v.statement);
+    let (json, _) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "reply"));
+    // a SafeTx by name only, and a Safe 1.1 domain: typed data, not a Safe transaction
+    for name in ["safeTxLookalike", "safeTxOldDomain"] {
+        let mut s = Shell::new();
+        let (v, _) = evm_sign_request(&mut s, name);
+        assert_eq!((v.title.as_str(), field(&v, "Type").value.as_str()), ("Typed data", "SafeTx"), "{name}");
+        assert!(v.fields.iter().all(|f| f.label != "Operation"), "{name}");
+    }
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "safeTxOldDomain");
+    assert!(v.warnings.iter().any(|w| w.contains("names no chain")), "{:?}", v.warnings);
+    // a test network
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "integers");
+    assert!(v.testnet);
+    assert_eq!(field(&v, "Network").value, "Sepolia · chain 11155111");
+    assert!(
+        v.details.iter().any(|d| d.label == "Domain salt" && d.value == format!("0x{}", "ab".repeat(32)))
+    );
+}
+
+#[test]
+fn evm_sign_a_message() {
+    let mut s = Shell::new();
+    let (v, x) = evm_sign_request(&mut s, "messageSiwe");
+    assert_eq!(v.title, "Message");
+    assert!(v.fields.is_empty());
+    let m = v.message.clone().unwrap();
+    assert!(!m.hex && m.note.is_none());
+    assert!(
+        m.text.starts_with("example.com wants you to sign in with your Ethereum account:\n0xF235"),
+        "{}",
+        m.text
+    );
+    let (json, _) = sign_and_read(&mut s);
+    assert_eq!(json, json_of(&x, "reply"));
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "messageInvisible");
+    let m = v.message.unwrap();
+    assert_eq!(m.text, "Send⟨U+200B⟩ to⟨U+202E⟩ em", "invisible characters written out");
+    assert_eq!(m.note.as_deref(), Some("Invisible characters are written out, as ⟨U+200B⟩."));
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "messageBinary");
+    let m = v.message.unwrap();
+    assert!(m.hex && m.text == format!("0x{}", (0..32u8).map(|b| format!("{b:02x}")).collect::<String>()));
+    assert_eq!(m.note.as_deref(), Some("Not text: shown as hex."));
+}
+
+#[test]
+fn evm_sign_requests_are_refused_or_rejected() {
+    let mut s = Shell::new();
+    evm_sign_request(&mut s, "messageText");
+    assert!(matches!(s.act(Action::Reject), Screen::Home { .. }));
+    s.act(Action::Scan);
+    s.film(&json_of(&evm_vector("valid", "messageText"), "request"));
+    assert!(matches!(s.act(Action::Back), Screen::Home { .. }), "back rejects too");
+    s.act(Action::Scan);
+    s.film(&json_of(&evm_vector("refused", "otherWallet"), "request"));
+    let Screen::Refused { title, message } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    assert_eq!(title, "Airkeys will not sign this");
+    assert!(message.contains("another wallet"), "{message}");
+    s.act(Action::Done);
+    for name in ["memberTwiceInJson", "bareHash", "recursiveType", "badChecksum", "uint8Over"] {
+        s.act(Action::Scan);
+        s.film(&json_of(&evm_vector("refused", name), "request"));
+        assert!(
+            matches!(&s.view.screen, Screen::Refused { title, .. } if title == "Not an Airkeys request"),
+            "{name}: {:?}",
+            s.view.screen
+        );
+        s.act(Action::Done);
+    }
+    // the phone's own reply is not a request
+    s.act(Action::Scan);
+    s.film(&json_of(&evm_vector("valid", "messageText"), "reply"));
+    let Screen::Refused { title, message } = s.view.screen.clone() else { panic!("{:?}", s.view.screen) };
+    assert_eq!(title, "This is not a request");
+    assert!(message.contains("“evm-signed”"), "{message}");
+}
+
+#[test]
+fn evm_sign_speaks_chinese() {
+    let mut s = Shell::new();
+    let (en, x) = evm_sign_request(&mut s, "safeMultiSend");
+    let Screen::EvmSign { sign: zh } = in_chinese(&mut s).screen else { panic!() };
+    assert_eq!(zh.title, "Safe 交易");
+    assert!(
+        zh.statement.contains("读不懂") && zh.statement.contains("Elume（elume.dev）"),
+        "{}",
+        zh.statement
+    );
+    assert_eq!(zh.digits, en.digits, "the digits are the same in every language");
+    assert_eq!(zh.account, "用账户 #0 签名");
+    assert_eq!(field(&zh, "操作").value, "委托调用（delegatecall）");
+    assert_eq!(field(&zh, "网络").value, "Base · 链 8453");
+    assert!(zh.warnings[0].starts_with("委托调用："), "{:?}", zh.warnings);
+    assert!(zh.notices[0].contains("EVM 账户 #0 的公钥"), "{:?}", zh.notices);
+    for t in [&zh.digits_label, &zh.digits_hint, &zh.hold_label, &zh.reject_label] {
+        assert!(chinese(t), "{t}");
+    }
+    let Screen::Code { title, caption, json, .. } = s.act(Action::Sign).clone() else { panic!() };
+    assert_eq!(
+        (title.as_str(), caption.as_str()),
+        ("已签名", "给发起请求的钱包扫描。里面是签名，没有密钥。")
+    );
+    assert_eq!(json, json_of(&x, "reply"), "what is signed does not depend on the language");
+    // a message's notes, and typed data, in Chinese
+    let mut s = Shell::new();
+    evm_sign_request(&mut s, "messageBinary");
+    let Screen::EvmSign { sign: zh } = in_chinese(&mut s).screen else { panic!() };
+    assert_eq!(
+        (zh.title.as_str(), zh.message.unwrap().note.as_deref()),
+        ("消息", Some("不是文字：以十六进制显示。"))
+    );
+    let mut s = Shell::new();
+    evm_sign_request(&mut s, "emptyDomain");
+    let Screen::EvmSign { sign: zh } = in_chinese(&mut s).screen else { panic!() };
+    assert_eq!(zh.title, "类型化数据");
+    assert_eq!(zh.warnings, ["数据没有指明链：这个签名可能在所有链上都被接受。"]);
+}
+
+/// The air gap holds on this screen too: nothing is signed or shown while a radio is on.
+#[test]
+fn an_evm_sign_request_waits_for_the_phone_to_be_offline() {
+    for radios in radios_not_off() {
+        let mut s = Shell::new();
+        evm_sign_request(&mut s, "safeTokenTransfer");
+        s.act(radios.clone());
+        for a in [Action::Sign, Action::Reject] {
+            assert!(matches!(s.act(a), Screen::Offline { wallet_open: true, .. }), "{radios:?}");
+        }
+        assert!(s.core.code_frame(AREA).is_none(), "{radios:?}: no code drawn");
+        s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
+        assert!(matches!(s.view.screen, Screen::EvmSign { .. }), "{radios:?}: as it was, unsigned");
+    }
+}
+
 // ---------------------------------------------------------------- languages
 
 /// Whether `s` has a Chinese character in it.
@@ -1457,7 +1723,7 @@ fn every_wallet_refusal_has_a_chinese_sentence() {
 // ---------------------------------------------------------------- the protections airkeys.app names
 //
 // One test per protection on the landing page (app-web/airkeys.app/src/lib/site/content.ts,
-// "Protections"), named after it. What a code may carry and what may be signed are checked in
+// "Protections"), named after it (content.test.ts checks that each exists). What a code may carry and what may be signed are checked in
 // the wallet library too (core/wallet/src/protections.rs); what only a phone can show, by the
 // apps' own checks (app-android/scripts/check-protections.sh, the iOS ProtectionTests).
 
@@ -1552,13 +1818,19 @@ fn protection_clear_signing() {
     assert_eq!(Message::parse(json.as_bytes()).unwrap(), Message::Signed(direct));
 }
 
-/// "Transfers only": a request with anything but transfers in it is refused on the phone.
+/// "Transactions built by the phone": a transaction request with anything but transfers in it is
+/// refused, and nothing is signed as given (a hash, a transaction). Typed data and messages are
+/// apart: their own screen, which says that the phone cannot read them.
 #[test]
-fn protection_transfers_only() {
+fn protection_transactions_built_by_the_phone() {
+    let from = r#""from":{"index":0,"address":"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158"}"#;
     for request in [
         evm_request().replace(r#""nonce":4,"#, r#""data":"0x095ea7b3","nonce":4,"#),
         r#"{"airkeys":1,"type":"signMessage","id":"x","message":"hello"}"#.to_string(),
         r#"{"airkeys":1,"type":"signTypedData","id":"x"}"#.to_string(),
+        r#"{"airkeys":1,"type":"eth_sign","id":"x"}"#.to_string(),
+        format!(r#"{{"airkeys":1,"type":"evm-sign","id":"x",{from},"hash":"0x{}"}}"#, "11".repeat(32)),
+        format!(r#"{{"airkeys":1,"type":"evm-sign","id":"x",{from},"transaction":"0x02f8"}}"#),
     ] {
         let mut s = Shell::new();
         s.open(PHRASE, "");
@@ -1566,6 +1838,10 @@ fn protection_transfers_only() {
         s.film(&request);
         assert!(matches!(s.view.screen, Screen::Refused { .. }), "{request}: {:?}", s.view.screen);
     }
+    // typed data: blind, and said so, on a screen of its own (not the transfer review)
+    let mut s = Shell::new();
+    let (v, _) = evm_sign_request(&mut s, "safeTokenTransfer");
+    assert!(v.statement.starts_with("This phone cannot read"), "{}", v.statement);
 }
 
 /// "Readable codes": a code carries exactly the JSON the phone shows beside it; an accounts

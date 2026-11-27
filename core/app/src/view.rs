@@ -87,6 +87,9 @@ pub enum Screen {
     /// A passkey request from a SignThis page: the line to compare, the nickname to type, the
     /// hold to sign.
     Passkey { passkey: PasskeyView },
+    /// Typed data (a Safe transaction) or a message for an EVM account to sign, blind: the
+    /// digits to compare, what the data's own fields say, the hold to sign.
+    EvmSign { sign: EvmSignView },
     /// A request the phone will not sign, and why.
     Refused { title: String, message: String },
 }
@@ -351,6 +354,59 @@ pub struct PasskeyView {
     pub reject_label: String,
     /// What is typed gives a passkey that may answer: the hold to sign may be pressed.
     pub can_sign: bool,
+}
+
+/// A request to sign typed data or a message with an EVM account (PROTOCOL §10), as its screen
+/// shows it. Every string is the core's; the shell draws them in order: `title`, `statement`, the
+/// `digits` large with `digits_label` and `digits_hint`, `account` with the address, `fields`,
+/// `message`, `warnings`, `notices`, `details` (the whole digest first), then the hold button
+/// and Reject.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct EvmSignView {
+    /// "Safe transaction", "Typed data", "Message".
+    pub title: String,
+    /// That the phone cannot read what this does, and that Elume reads the same code.
+    pub statement: String,
+    /// The first 8 hex digits of the digest: what the wallet and Elume show too.
+    pub digits: String,
+    pub digits_label: String,
+    pub digits_hint: String,
+    /// "Signs with account #0".
+    pub account: String,
+    pub from_index: u32,
+    pub from_address: String,
+    /// A listed test network: the screen says so.
+    pub testnet: bool,
+    /// The data's own fields: the Safe, the network, `to`, `value`, `operation`; or the type,
+    /// the domain, the network and the contract.
+    pub fields: Vec<SignField>,
+    /// A personal message, to read.
+    pub message: Option<SignedText>,
+    pub warnings: Vec<String>,
+    pub notices: Vec<String>,
+    pub details: Vec<Detail>,
+    pub hold_label: String,
+    pub reject_label: String,
+}
+
+/// A field of the data: an address is shown whole; `danger` marks what to look at twice (a
+/// delegatecall).
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SignField {
+    pub label: String,
+    pub value: String,
+    pub address: bool,
+    pub danger: bool,
+}
+
+/// A personal message: text with its invisible characters written out (`⟨U+200B⟩`), or hex
+/// (`hex`), and a note on how it is shown.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SignedText {
+    pub label: String,
+    pub text: String,
+    pub hex: bool,
+    pub note: Option<String>,
 }
 
 /// A field for a passkey's nickname: `again` for the second time it is typed.

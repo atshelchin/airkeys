@@ -1,6 +1,7 @@
 //! What an Airkeys wallet computes: recovery phrases, hardened key derivation, addresses, and
-//! transfer transactions for Bitcoin and EVM chains; passkeys computed from the phrase for a
-//! SignThis page — plus the wire protocol that carries them between the offline phone and the
+//! transfer transactions for Bitcoin and EVM chains; EIP-712 typed data and EIP-191 messages
+//! signed blind by an EVM account (a Safe owner's approval); passkeys computed from the phrase
+//! for a SignThis page — plus the wire protocol that carries them between the offline phone and the
 //! online web app or page
 //! ([`docs/PROTOCOL.md`](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md)).
 //!
@@ -12,7 +13,11 @@
 
 pub mod amount;
 pub mod bitcoin;
+pub mod eip712;
 pub mod evm;
+pub mod evm_sign;
+#[cfg(test)]
+mod evm_sign_vectors;
 mod hash;
 pub mod keys;
 pub mod passkey;

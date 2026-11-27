@@ -19,7 +19,8 @@
 		send,
 		move,
 		back,
-		tokens
+		tokens,
+		sign
 	}: {
 		account: Account;
 		send: (a: Asset) => void;
@@ -27,6 +28,8 @@
 		back: () => void;
 		/** Settings, where tokens are added. */
 		tokens: () => void;
+		/** Typed data or a message for this account to sign (EVM only). */
+		sign: () => void;
 	} = $props();
 	const h = $derived(holdingOf(account));
 	// none on a network without a chain in this mode, or with an explorer that is not a web page
@@ -190,7 +193,10 @@
 			{t.account.unreachable(h.failed.join(t.common.semicolon))}
 		</div>
 	{/if}
-	<div>
+	<div class="row end">
+		{#if account.network === 'evm'}<button class="small" onclick={sign}
+				>{t.account.signData} →</button
+			>{/if}
 		<button class="ghost small" onclick={() => (removeAccount(account), back())}
 			>{t.account.remove}</button
 		>
@@ -244,5 +250,9 @@
 	}
 	.asset button {
 		padding: 8px 14px;
+	}
+	.end {
+		flex-wrap: wrap;
+		justify-content: space-between;
 	}
 </style>

@@ -1,9 +1,12 @@
 //! The Airkeys wire protocol, version 1: its messages and their exact JSON
 //! ([`docs/PROTOCOL.md`](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md)). What a request means and whether the
-//! phone signs it is [`review()`](crate::review()), and for a passkey request
-//! [`passkey::review`](crate::passkey::review).
+//! phone signs it is [`review()`](crate::review()), for a passkey request
+//! [`passkey::review`](crate::passkey::review), and for typed data or a message
+//! [`evm_sign::review`](crate::evm_sign::review).
 
 use crate::amount::Amount;
+use crate::eip712::Json;
+use crate::evm_sign::{EvmSignRequest, EvmSigned, Payload};
 use crate::{Network, Result, bail, shown};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -269,7 +272,8 @@ impl PasskeyRequest {
 
 // ---------------------------------------------------------------- messages
 
-/// An Airkeys message: one of PROTOCOL §4–§6, or a passkey message of §9.
+/// An Airkeys message: one of PROTOCOL §4–§6, a passkey message of §9, or a message of §10
+/// (typed data or a personal message for an EVM account).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Message {
     Accounts(Vec<Account>),
@@ -277,6 +281,8 @@ pub enum Message {
     Signed(Signed),
     Passkey(PasskeyRequest),
     PasskeySigned(PasskeySigned),
+    EvmSign(EvmSignRequest),
+    EvmSigned(EvmSigned),
 }
 
 /// `id`: 1–64 characters of `[A-Za-z0-9_-]` (PROTOCOL §5).
@@ -346,6 +352,16 @@ impl Message {
                 Message::Sign(SignRequest { id, from, body })
             }
             "signed" => Message::Signed(rest(map)?),
+            // read again, strictly: no member twice anywhere, objects in their order
+            "evm-sign" => Message::EvmSign(EvmSignRequest::parse(&Json::parse(bytes)?)?),
+            "evm-signed" => {
+                if let Some(k) = map.iter().find(|(_, v)| v.is_null()).map(|(k, _)| k) {
+                    bail!("“{}” is not valid: null.", "“{}”无效：null。", shown(k));
+                }
+                let r: EvmSigned = rest(map)?;
+                r.check()?;
+                Message::EvmSigned(r)
+            }
             "passkey" | "passkey-signed" => {
                 // an absent field and a null one are not the same message
                 if let Some(k) = map.iter().find(|(_, v)| v.is_null()).map(|(k, _)| k) {
@@ -366,7 +382,8 @@ impl Message {
         Ok(message)
     }
 
-    /// The message's `type`: "accounts", "sign", "signed", "passkey" or "passkey-signed".
+    /// The message's `type`: "accounts", "sign", "signed", "passkey", "passkey-signed",
+    /// "evm-sign" or "evm-signed".
     pub fn type_name(&self) -> &'static str {
         match self {
             Message::Accounts(_) => "accounts",
@@ -374,10 +391,13 @@ impl Message {
             Message::Signed(_) => "signed",
             Message::Passkey(_) => "passkey",
             Message::PasskeySigned(_) => "passkey-signed",
+            Message::EvmSign(_) => "evm-sign",
+            Message::EvmSigned(_) => "evm-signed",
         }
     }
 
-    /// Compact JSON: `airkeys` and `type` first, then the fields in the order of §4–§6 and §9.
+    /// Compact JSON: `airkeys` and `type` first, then the fields in the order of §4–§6, §9 and
+    /// §10 (typed data with its members in the order they arrived).
     pub fn to_json(&self) -> String {
         #[derive(Serialize)]
         struct Envelope<'a, T: Serialize> {
@@ -399,6 +419,15 @@ impl Message {
             #[serde(flatten)]
             body: &'a B,
         }
+        #[derive(Serialize)]
+        struct EvmSignBody<'a> {
+            id: &'a str,
+            from: &'a Source,
+            #[serde(rename = "typedData", skip_serializing_if = "Option::is_none")]
+            typed_data: Option<&'a Json>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            message: Option<String>,
+        }
         fn json<T: Serialize>(kind: &str, body: T) -> String {
             serde_json::to_string(&Envelope { airkeys: VERSION, kind, body }).expect("serialisable")
         }
@@ -408,6 +437,14 @@ impl Message {
             Message::Signed(signed) => json(kind, signed),
             Message::Passkey(r) => json(kind, r),
             Message::PasskeySigned(r) => json(kind, r),
+            Message::EvmSigned(r) => json(kind, r),
+            Message::EvmSign(r) => {
+                let (typed_data, message) = match &r.payload {
+                    Payload::TypedData(t) => (Some(t.json()), None),
+                    Payload::Message(m) => (None, Some(format!("0x{}", crate::hash::hex(m)))),
+                };
+                json(kind, EvmSignBody { id: &r.id, from: &r.from, typed_data, message })
+            }
             Message::Sign(r) => {
                 let (id, network, from) = (r.id.as_str(), r.body.network(), &r.from);
                 match &r.body {

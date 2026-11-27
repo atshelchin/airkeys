@@ -13,8 +13,12 @@ wallet/    airkeys-wallet: pure functions, no I/O
              ES256 signatures, and the checks of PROTOCOL §9 → an Approval that only it can sign
   bitcoin    P2WPKH accounts, recipient parsing, previous-tx checks, BIP-143 signing
   evm        EIP-55, RLP, EIP-1559 / legacy EIP-155 transactions, ERC-20 transfer
-  protocol   the JSON messages of docs/PROTOCOL.md (passkey ones included), strict
+  protocol   the JSON messages of docs/PROTOCOL.md (passkey and evm-sign ones included), strict
   review     every check of PROTOCOL §7 → a Review that only it can sign
+  eip712     EIP-712 typed data read strictly (PROTOCOL §10.3) and hashed; JSON that refuses a
+             member twice
+  evm_sign   typed data and EIP-191 messages for an EVM account: the checks of PROTOCOL §10, what
+             the phone shows (a Safe transaction's fields), signing → an EvmSignReview
   registry   registry/networks.json, compiled in
 app/       airkeys-app (lib `airkeys`): the Crux app + the runtime the shells call (uniffi)
   app        events → phases → view model; platform requests derived from the phase
@@ -42,7 +46,7 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
-# the phone's signing path as a command line (reads a request on stdin, prints the reply);
+# the phone's signing path as a command line (reads a sign or evm-sign request on stdin, prints the reply);
 # test phrases only — a phrase in an environment variable ends up in shell history
 AIRKEYS_PHRASE="…" cargo run --release -p airkeys-wallet --example sign < request.json
 AIRKEYS_PHRASE="…" cargo run --release -p airkeys-wallet --example sign -- accounts evm 0 1 2
@@ -63,6 +67,7 @@ Other `app` examples: `phone` (the app without a phone; films its code for a fak
 | Script | Against |
 |---|---|
 | `evm.mjs` | an anvil fork of Ethereum mainnet (`EVM_FORK_URL`, default a public node); needs Foundry |
+| `safe.mjs` | the same fork: a 2-of-3 Safe 1.4.1 with the phone's account as an owner executes a call and a delegatecall to MultiSend that the phone signed as typed data (PROTOCOL §10) |
 | `bitcoin.mjs` | Bitcoin Core regtest (`BITCOIND=/path/to/bitcoind`) |
 | `recovery.mjs` | docs/RECOVERY.md with Bitcoin Core (`BITCOIND`), `cast` and `python3` |
 
