@@ -53,7 +53,7 @@ interface CameraLink {
     fun frame(planes: CameraPlanes)
     fun cameraOpened(abilities: CameraAbilities)
     fun cameraControl(): CameraControl
-    /** What happened to the exposure since last asked, one line each (debug logs). */
+    /** What happened to the exposure and the focus since last asked, one line each (debug logs). */
     fun cameraEvents(): List<String>
 }
 
@@ -91,6 +91,17 @@ class ScanCamera(private val owner: LifecycleOwner, private val link: CameraLink
     @Volatile private var frameNs = 0L
 
     /**
+     * What the last few capture results said, by sensor timestamp (`results` guards it): the
+     * core meters only frames taken with the exposure it last asked for, and the newest result
+     * may be another frame's.
+     */
+    private val results = Any()
+    private val resultAt = LongArray(16)
+    private val resultExp = LongArray(16)
+    private val resultIso = IntArray(16)
+    private var resultNext = 0
+
+    /**
      * Debug builds: an exposure forced from adb, whatever the core wants, to try a camera's
      * manual exposure with no code in view (µs and ISO; null: the core's).
      *
@@ -116,6 +127,13 @@ class ScanCamera(private val owner: LifecycleOwner, private val link: CameraLink
             result.get(CaptureResult.SENSOR_SENSITIVITY)?.let { iso = it }
             result.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW)?.let { skewNs = it }
             result.get(CaptureResult.SENSOR_FRAME_DURATION)?.let { frameNs = it }
+            val ts = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
+            synchronized(results) {
+                resultAt[resultNext] = ts
+                resultExp[resultNext] = exposureNs
+                resultIso[resultNext] = iso
+                resultNext = (resultNext + 1) % resultAt.size
+            }
         }
     }
 
@@ -223,6 +241,17 @@ class ScanCamera(private val owner: LifecycleOwner, private val link: CameraLink
     private fun analyse(image: ImageProxy) {
         val pl = image.planes
         if (BuildConfig.TEST_HOOKS && forced != null) logForced(image)
+        // this frame's own settings when its result has come; else the newest
+        val ts = image.imageInfo.timestamp
+        var exp = exposureNs
+        var gain = iso
+        synchronized(results) {
+            val i = resultAt.indexOf(ts)
+            if (i >= 0) {
+                exp = resultExp[i]
+                gain = resultIso[i]
+            }
+        }
         link.frame(
             CameraPlanes(
                 width = image.width.toUInt(),
@@ -233,8 +262,8 @@ class ScanCamera(private val owner: LifecycleOwner, private val link: CameraLink
                 // the turn that shows the frame upright, as the preview does; the sensor's clock (ns)
                 rotation = image.imageInfo.rotationDegrees.toUInt(),
                 timeMs = (image.imageInfo.timestamp / 1_000_000).toULong(),
-                exposureNs = exposureNs.toULong(),
-                iso = iso.toUInt(),
+                exposureNs = exp.toULong(),
+                iso = gain.toUInt(),
             ),
         )
         steer()

@@ -54,6 +54,7 @@ AIRKEYS_PHRASE="…" cargo run --release -p airkeys-wallet --example sign -- acc
 cargo run --release -p airkeys-wallet --example bench        # keys, review, signing
 cargo run --release -p airkeys-app --example scan_bench      # camera-frame decoding, old and new frame sizes
 cargo run --release -p airkeys-app --example camera_sim      # a simulated phone camera filming a laptop's code
+                                                             # (`torn`: only the K40 upright, every capture torn)
 cargo run --release -p airkeys-app --example code_bench      # code frames to show, per speed
 # the web app's test vectors (CI checks they match the core)
 cargo run -q --release -p airkeys-wallet --example vectors > ../app-web/airkeys.app/src/lib/vectors.json
