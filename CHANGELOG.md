@@ -17,9 +17,34 @@ message changes.
   follows it, held for 0.7 s when a frame misses it; under the camera, where the scan stands and
   a request's progress bar, which never goes back and is full only when the request is complete.
   The complete state shows for 0.35 s before the next screen.
+- Three speeds for a code, chosen beside it on the phone and in the web app: Slow (up to 12
+  frames a second: easiest to read), Fast (the default, up to 20) and Ultra (up to 30: needs a
+  camera that films at least twice as fast). The rate follows the screen's refresh rate. Every
+  speed has the same cells, the Lumen Code reference sender's low density, so any Lumen Code
+  receiver reads them; the web app plays every message at it, as the reference sender does,
+  and the phone keeps larger cells for a short reply, which a laptop's webcam films from across
+  a desk. All are plain Lumen Code v1.
+- The phone reads a laptop's code at the web app's default speed held upright, as the Lumen Code
+  app reads: the camera films as large as it can at 30 frames a second (a Redmi K40: 4000×2250,
+  about 9 camera pixels a cell, where 1280×960 gave 4), and only the part with the
+  code is read, scaled to 6 pixels a cell; a frame already read costs a header read. While a
+  code is in view the exposure is held at a sixteenth of the sender's frame, with the gain
+  raised to make up for it, and the focus held on the code; both go back to the camera's own
+  when the code leaves. Cameras that cannot do this keep their own exposure, as before.
+- When a code is in view but reads badly, the scan screen says what helps: move closer or turn
+  the phone on its side when its squares are too small, a slower speed when the camera misses
+  too many of its frames.
 
 ### Changed
 
+- The web app shows a request's code in the whole window, under one line of text and above one
+  row of speeds and buttons, instead of a square of up to 820 px; the phone's speeds share the
+  row with Done. Codes use 16 % parity at every speed (the phone used 22 %), and the phone's
+  plays at up to 20 frames a second by default (it played 10). Both sides draw frames on the
+  display's refresh, built ahead.
+- The phone reads camera frames where the camera keeps them, without copying them (it copied
+  every frame three times). Lumen Code (Rust) moves to its 1.0 commit, whose scanner reads
+  camera frames about four times faster; the codes are unchanged.
 - The welcome screen says that Airkeys signs a transfer only after showing every recipient,
   amount and fee (it no longer says it signs transfers only), and the request scanner names
   SignThis pages too.

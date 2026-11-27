@@ -5,16 +5,29 @@
 
 use airkeys::app::ACCOUNTS;
 use airkeys::ops::{Action, RadioState, Request};
-use airkeys::runtime::{AirkeysCore, CameraFrame, Plane, Update, outline_in_view};
+use airkeys::plan::{Area, ECC, MODE, READ_FRAMES, frames_to_read, full, grid};
+use airkeys::runtime::{
+    AirkeysCore, CameraFrame, CameraPlanes, CodeArea, Plane, PlaneAt, Update, outline_in_view,
+};
 use airkeys::view::{
-    CodeOutline, Language, NetworkKind, PasskeyView, ScanState, Screen, ViewModel, WordState,
+    CodeOutline, Language, NetworkKind, PasskeyView, ScanState, Screen, Speed, ViewModel, WordState,
 };
 use airkeys_wallet::protocol::Message;
 use airkeys_wallet::{Mnemonic, Network, Wallet, bitcoin, evm};
 use lumen::Renderer;
+use lumen::layout::{Header, MAX_DIM, MIN_DIM};
 use lumen::scan::{Image, Scanner};
 use lumen::transfer::{Finish, Receiver, Sender, prepare};
 use std::sync::Arc;
+
+#[path = "support/camera.rs"]
+mod camera_sim;
+
+/// A phone's code area: 1080 × 1800 pixels of a 400 dpi screen (2.75 a dp) refreshing 60 times
+/// a second.
+const AREA: CodeArea =
+    CodeArea { width: 1080, height: 1800, scale: 2.75, mm_per_px: 25.4 / 400.0, refresh_hz: 60.0 };
+const SPEEDS: [Speed; 3] = [Speed::Slow, Speed::Fast, Speed::Ultra];
 
 const PHRASE: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -82,8 +95,8 @@ impl Shell {
     /// Films a Lumen Code message shown by the web app until the phone has it.
     fn film(&mut self, json: &str) {
         let prepared = prepare(json.as_bytes(), "airkeys-sign.json", true);
-        // as the web app shows it: 4 colours, 22 % parity
-        let mut tx = Sender::new(&prepared, 1, 2, 60, 60, 0x5157, 0).unwrap();
+        // as the web app shows it: 4 colours, 16 % parity
+        let mut tx = Sender::new(&prepared, MODE, ECC, 60, 60, 0x5157, 0).unwrap();
         for _ in 0..60 {
             if !self.camera {
                 return;
@@ -133,10 +146,17 @@ impl Shell {
 
     /// Reads the code on the phone's screen with the reference scanner.
     fn read_code(&self) -> String {
+        self.read_code_in(AREA).0
+    }
+
+    /// Reads the code drawn in `area`: the message, the header of its frames (4 colours or not,
+    /// its parity, its grid), and its frame rate.
+    fn read_code_in(&self, area: CodeArea) -> (String, Header, f32) {
         let mut scanner = Scanner::new();
         let mut rx = Receiver::new();
+        let mut header = None;
         for _ in 0..40 {
-            let f = self.core.code_frame(1080, 1800).expect("a code is shown");
+            let f = self.core.code_frame(area).expect("a code is shown");
             // scale one pixel per cell up 6×, as a screen would show it
             let s = 6;
             let (w, h) = (f.width as usize * s, f.height as usize * s);
@@ -148,11 +168,12 @@ impl Shell {
                 }
             }
             let res = scanner.scan(&Image { width: w, height: h, rgba: &rgba }, None);
+            header = header.or(res.header);
             for cw in res.codewords.iter().filter(|c| c.ok) {
                 rx.push(cw.bytes.as_ref().unwrap());
             }
             if let Some(Finish::File { bytes, .. }) = rx.try_finish() {
-                return String::from_utf8(bytes).unwrap();
+                return (String::from_utf8(bytes).unwrap(), header.expect("a header was read"), f.fps);
             }
         }
         panic!("the phone's code could not be read");
@@ -406,7 +427,7 @@ fn connect_shows_addresses_only() {
     assert!(accounts.iter().all(|a| a.index == 1));
     assert_eq!(accounts[0].address, "0xEA373B5359e70C7fE76d048fdfe435f6b910Ccd8");
     assert!(matches!(s.act(Action::Done), Screen::Home { index: 1, .. }));
-    assert!(s.core.code_frame(1080, 1800).is_none(), "leaving the code screen stops the code");
+    assert!(s.core.code_frame(AREA).is_none(), "leaving the code screen stops the code");
     assert!(!s.awake);
 }
 
@@ -472,22 +493,201 @@ fn the_code_fills_its_area() {
     s.act(Action::ShowAccounts);
     // one account: the largest cells, 44 across (a 2-cell quiet zone each side), and as tall
     // as a phone's code area allows
-    let f = s.core.code_frame(1080, 1800).unwrap();
-    assert_eq!((f.width, f.height), (48, 80));
+    let f = s.core.code_frame(AREA).unwrap();
+    assert_eq!((f.width, f.height, f.cell_px), (48, 81, 21));
     // a wide area: a wide code, the same cells
-    let f = s.core.code_frame(1800, 1080).unwrap();
-    assert_eq!((f.width, f.height), (80, 48));
+    let f = s.core.code_frame(CodeArea { width: 1800, height: 1080, ..AREA }).unwrap();
+    assert_eq!((f.width, f.height), (81, 48));
     // never longer than 2.4 to 1
-    let f = s.core.code_frame(1000, 9000).unwrap();
+    let f = s.core.code_frame(CodeArea { width: 1000, height: 9000, ..AREA }).unwrap();
     assert_eq!((f.width, f.height), (48, 109));
     s.act(Action::Back);
     s.act(Action::Back);
     s.act(Action::Connect);
     s.act(Action::ConnectScope { all: true });
     s.act(Action::ShowAccounts);
-    // all 100 accounts (about 9 KB) take smaller cells, 60 across, and more frames
-    let f = s.core.code_frame(1080, 1800).unwrap();
-    assert_eq!((f.width, f.height), (64, 106));
+    // all 100 accounts (about 9 KB) are too many for 4 frames of those: the full density (the
+    // reference sender's low, the same at every speed)
+    let f = s.core.code_frame(AREA).unwrap();
+    assert_eq!((f.width, f.height, f.cell_px), (69, 117, 15));
+}
+
+/// Shows the page of 100 accounts, or a signed reply (two transactions, about 0.6 KB).
+fn show(s: &mut Shell, large: bool) -> String {
+    let screen = if large {
+        s.act(Action::Connect);
+        s.act(Action::ConnectScope { all: true });
+        s.act(Action::ShowAccounts).clone()
+    } else {
+        s.act(Action::Scan);
+        s.film(&evm_request());
+        s.act(Action::Sign).clone()
+    };
+    let Screen::Code { json, .. } = screen else { panic!("{:?}", s.view.screen) };
+    json
+}
+
+#[test]
+fn each_speed_plays_four_colours_with_16_percent_parity_at_its_rate() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    let json = show(&mut s, true);
+    // the same cells at every speed (the full density: 65 across)
+    for (speed, fps, across) in [(Speed::Slow, 12.0, 65), (Speed::Fast, 20.0, 65), (Speed::Ultra, 30.0, 65)] {
+        s.act(Action::Speed { speed });
+        let (read, header, rate) = s.read_code_in(AREA);
+        assert_eq!(read, json, "{speed:?}: the camera reads the message");
+        assert_eq!(header.mode as usize, MODE, "{speed:?}: four colours");
+        let share = header.nsym as f32 / header.n as f32;
+        assert!((share - 0.16).abs() < 0.01, "{speed:?}: parity {share}");
+        assert_eq!(rate, fps, "{speed:?}");
+        assert_eq!(header.x, across, "{speed:?}: the full density");
+    }
+}
+
+#[test]
+fn a_speed_plays_at_the_refresh_rate_or_a_whole_fraction_of_it() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    show(&mut s, false);
+    for (speed, rates) in [
+        (Speed::Slow, [12.0, 11.25, 12.0, 12.0]),
+        (Speed::Fast, [20.0, 18.0, 20.0, 18.0]),
+        (Speed::Ultra, [30.0, 30.0, 30.0, 28.8]),
+    ] {
+        s.act(Action::Speed { speed });
+        for (hz, fps) in [60.0, 90.0, 120.0, 144.0].into_iter().zip(rates) {
+            let f = s.core.code_frame(CodeArea { refresh_hz: hz, ..AREA }).unwrap();
+            assert!((f.fps - fps).abs() < 1e-3, "{speed:?} at {hz} Hz: {}", f.fps);
+        }
+    }
+    // a screen that does not say counts as 60 Hz (Ultra: 30)
+    assert_eq!(s.core.code_frame(CodeArea { refresh_hz: 0.0, ..AREA }).unwrap().fps, 30.0);
+}
+
+#[test]
+fn a_short_reply_keeps_its_large_cells_at_every_speed() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    let json = show(&mut s, false);
+    for speed in SPEEDS {
+        s.act(Action::Speed { speed });
+        // 44 across, as many down as the area's shape gives: 21 px (1.3 mm) a cell
+        let f = s.core.code_frame(AREA).unwrap();
+        assert_eq!((f.width, f.height, f.cell_px), (48, 81, 21), "{speed:?}");
+        let (read, header, _) = s.read_code_in(AREA);
+        assert_eq!(read, json, "{speed:?}");
+        assert_eq!((header.x, header.y), (44, 77), "{speed:?}");
+    }
+}
+
+#[test]
+fn the_speed_is_chosen_on_the_code_screen_and_kept() {
+    let mut s = Shell::new();
+    s.open(PHRASE, "");
+    show(&mut s, false);
+    let speeds = |s: &Shell| {
+        let Screen::Code { speeds, .. } = &s.view.screen else { panic!("{:?}", s.view.screen) };
+        let labels: Vec<_> = speeds.iter().map(|c| format!("{} · {}", c.label, c.detail)).collect();
+        let chosen: Vec<_> = speeds.iter().filter(|c| c.selected).map(|c| c.speed).collect();
+        (labels, chosen)
+    };
+    let (labels, chosen) = speeds(&s);
+    assert_eq!(labels, ["Slow · Easiest to read", "Fast · For most cameras", "Ultra · Needs a fast camera"]);
+    assert_eq!(chosen, [Speed::Fast], "Fast until another is chosen");
+    s.act(Action::Speed { speed: Speed::Ultra });
+    assert_eq!(speeds(&s).1, [Speed::Ultra]);
+    // a new transfer at once: its rate follows the speed, its cells stay
+    s.act(Action::Done);
+    show(&mut s, true);
+    assert_eq!(speeds(&s).1, [Speed::Ultra], "kept for the next code");
+    let f = s.core.code_frame(AREA).unwrap();
+    assert_eq!((f.width, f.fps), (69, 30.0));
+    s.act(Action::Speed { speed: Speed::Slow });
+    let f = s.core.code_frame(AREA).unwrap();
+    assert_eq!((f.width, f.fps), (69, 12.0));
+    s.act(Action::Language { language: Language::Zh });
+    let (labels, _) = speeds(&s);
+    assert_eq!(labels, ["慢 · 最容易读取", "快 · 适合大多数摄像头", "超快 · 需要高速摄像头"]);
+    // closing the wallet keeps it too: it is how the screen draws, not a secret
+    s.act(Action::Close);
+    s.open(PHRASE, "");
+    show(&mut s, false);
+    assert_eq!(speeds(&s).1, [Speed::Slow]);
+}
+
+/// A message of about 1 MiB (PROTOCOL §2.6), as hex that compresses to about half.
+fn large_message() -> Vec<u8> {
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut out = String::from("{\"airkeys\":1,\"data\":\"");
+    while out.len() < (1 << 20) - 8 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        out.push_str(&format!("{:02x}", seed as u8));
+    }
+    out.push_str("\"}");
+    out.into_bytes()
+}
+
+/// A phone's code area, a laptop's window under a line of text and a row of buttons (1440 ×
+/// 710 CSS px at 2×, 0.125 mm a device pixel), a 27-inch 4K monitor's whole screen.
+const AREAS: [Area; 3] = [
+    Area { width: 1080.0, height: 1800.0, scale: 2.75, mm_per_px: 25.4 / 400.0 },
+    Area { width: 2880.0, height: 1420.0, scale: 2.0, mm_per_px: 0.125 },
+    Area { width: 3840.0, height: 2000.0, scale: 1.5, mm_per_px: 0.16 },
+];
+
+#[test]
+fn a_large_message_takes_the_full_density() {
+    let message = large_message();
+    let prepared = prepare(&message, "airkeys-sign.json", true);
+    for area in AREAS {
+        let g = grid(&prepared, area);
+        assert_eq!(g, full(area), "{area:?}");
+        assert!(frames_to_read(&prepared, g.x, g.y) > READ_FRAMES);
+        // whole pixels a cell, inside the area, within Lumen's limits
+        assert!((g.x + 4) * g.s <= area.width as usize && (g.y + 4) * g.s <= area.height as usize);
+        assert!((MIN_DIM..=MAX_DIM).contains(&g.x) && (MIN_DIM..=MAX_DIM).contains(&g.y));
+        assert!(g.x.max(g.y) as f64 <= 2.4 * g.x.min(g.y) as f64);
+    }
+    // the laptop: 108 across the short side (150 × 0.72, the reference's "low")
+    let g = grid(&prepared, AREAS[1]);
+    assert_eq!((g.x, g.y), (234, 112));
+}
+
+#[test]
+fn every_planned_stream_decodes() {
+    let small = evm_request().into_bytes();
+    let accounts = {
+        let mut s = Shell::new();
+        s.open(PHRASE, "");
+        show(&mut s, true).into_bytes()
+    };
+    let large = large_message();
+    for message in [&small, &accounts, &large] {
+        let prepared = prepare(message, "airkeys-sign.json", true);
+        for area in AREAS {
+            let g = grid(&prepared, area);
+            let mut tx = Sender::new(&prepared, MODE, ECC, g.x, g.y, 0x2a2a, 0).unwrap();
+            let mut rx = Receiver::new();
+            let mut frames = 0;
+            let bytes = loop {
+                frames += 1;
+                assert!(frames < 2000, "{g:?}: not read");
+                for packet in tx.next_packets() {
+                    rx.push(&packet);
+                }
+                if let Some(Finish::File { bytes, .. }) = rx.try_finish() {
+                    break bytes;
+                }
+            };
+            assert_eq!(&bytes, message, "{g:?}");
+            if message.len() < 1000 {
+                assert!(frames <= READ_FRAMES, "a reply in {frames} frames");
+            }
+        }
+    }
 }
 
 #[test]
@@ -898,7 +1098,7 @@ fn a_passkey_request_waits_for_the_phone_to_be_offline() {
         for a in [Action::Sign, Action::NicknameInput { again: false, text: "x".into() }, Action::Reject] {
             assert!(matches!(s.act(a), Screen::Offline { wallet_open: true, .. }), "{radios:?}");
         }
-        assert!(s.core.code_frame(1080, 1800).is_none(), "{radios:?}: no code drawn");
+        assert!(s.core.code_frame(AREA).is_none(), "{radios:?}: no code drawn");
         s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
         let Screen::Passkey { passkey } = s.view.screen.clone() else {
             panic!("{radios:?}: {:?}", s.view.screen)
@@ -1300,7 +1500,7 @@ fn protection_enforced_air_gap() {
             assert!(matches!(s.act(a), Screen::Offline { wallet_open: true, .. }), "{radios:?}");
         }
         assert!(!s.camera && !s.awake, "{radios:?}: camera and screen released");
-        assert!(s.core.code_frame(1080, 1800).is_none(), "{radios:?}: no code drawn");
+        assert!(s.core.code_frame(AREA).is_none(), "{radios:?}: no code drawn");
         assert!(s.core.scan(camera_frame(&[0], 1, 1)).is_none(), "{radios:?}: no frame read");
         // offline again: the same request, still unsigned
         s.act(Action::Radios { wifi: OFF, bluetooth: OFF, cellular: OFF, network: OFF });
@@ -1343,7 +1543,7 @@ fn protection_clear_signing() {
     );
     assert_eq!((t[1].amount.as_str(), t[1].own_index), ("0.3", Some(1)));
     assert_eq!(review.fee, "≤ 0.000222 ETH");
-    assert!(s.core.code_frame(1080, 1800).is_none(), "nothing leaves the phone while reviewing");
+    assert!(s.core.code_frame(AREA).is_none(), "nothing leaves the phone while reviewing");
     // signing it gives what the wallet library signs for that same request, and nothing else
     let Screen::Code { json, .. } = s.act(Action::Sign).clone() else { panic!("{:?}", s.view.screen) };
     let Message::Sign(r) = Message::parse(evm_request().as_bytes()).unwrap() else { panic!() };
@@ -1644,4 +1844,126 @@ fn back_while_a_code_shows_read_drops_it() {
     }
     assert!(matches!(s.view.screen, Screen::Welcome), "{:?}", s.view.screen);
     assert!(!s.camera);
+}
+
+/// A sign request's size of message, as the simulated laptop plays it.
+fn sim_request() -> Vec<u8> {
+    evm_request().into_bytes()
+}
+
+/// A laptop's code (234 × 112 cells on a 1440 × 800 window, the same at every speed) at the
+/// web app's default speed (Fast, 20 frames a second), the phone upright. The camera is
+/// simulated (tests/support/camera.rs): this checks the scan path, not a lens.
+#[test]
+fn a_laptops_code_reads_upright_at_the_new_camera_size() {
+    use camera_sim::{Camera, Display, Lens, film, scanning_core};
+    let mut lens = Lens::k40(4000, 2250, true, 2.0);
+    assert!(lens.cell_px((234, 112), 1.0) > 9.0, "9.5 camera pixels a cell when the code fills the width");
+    // across two thirds of the picture: still over 6 pixels a cell
+    lens.fill = 0.66;
+    assert!(lens.cell_px((234, 112), lens.fill) > 6.0);
+    let mut display = Display::new(&sim_request(), (234, 112), 20.0);
+    let mut cam = Camera::new(lens, &display, 11);
+    let got = film(&scanning_core(), &mut cam, &mut display, 12, true);
+    assert!(got.complete_at.is_some_and(|n| n <= 4), "{got:?}");
+    assert_eq!(got.tip, None, "no tip while it reads");
+}
+
+/// The old analysis size, the code across 60 % of an upright picture: under 3 pixels a cell.
+/// It is located, nothing decodes, and the scan screen says to move closer or turn the phone;
+/// on its side, to move closer. (Not a slower speed: every speed has the same cells.)
+#[test]
+fn cells_too_small_to_read_bring_a_tip() {
+    use camera_sim::{Camera, Display, Lens, film, scanning_core};
+    for (upright, fill, tip) in [
+        (true, 0.6, "The code's squares are too small to read. Move closer, or turn the phone on its side."),
+        (false, 0.55, "The code's squares are too small to read. Move closer."),
+    ] {
+        let mut lens = Lens::k40(1280, 960, upright, 2.0);
+        lens.fill = fill;
+        assert!(lens.cell_px((234, 112), fill) < 3.0);
+        let mut display = Display::new(&sim_request(), (234, 112), 20.0);
+        let mut cam = Camera::new(lens, &display, 12);
+        let got = film(&scanning_core(), &mut cam, &mut display, 60, true);
+        assert_eq!(got.complete_at, None, "{got:?}");
+        assert!(got.located > 30, "{got:?}");
+        assert_eq!(got.tip.as_deref(), Some(tip), "upright {upright}");
+    }
+}
+
+/// Large cells, but the camera's own exposure (a whole frame, 30 ms) blends a code faster than
+/// the camera (60 a second, as another Lumen Code sender may play) so that next to nothing
+/// decodes: the scan screen asks for a slower speed. (A code at 30 on a 30-frame camera is
+/// not used here: the simulation's two clocks never drift, where real ones put runs of
+/// captures on frame changes.)
+#[test]
+fn frames_lost_bring_a_slower_speed_tip() {
+    use camera_sim::{Camera, Display, Lens, film, scanning_core};
+    let lens = Lens::k40(1920, 1440, false, 30.0);
+    assert!(lens.cell_px((234, 112), lens.fill) > 7.0);
+    // a message that does not finish in the time filmed (a request may, from what does decode)
+    let mut rng = camera_sim::Rng::new(3);
+    let big: Vec<u8> = (0..200_000).map(|_| b"0123456789abcdef"[(rng.next() % 16) as usize]).collect();
+    let mut display = Display::new(&big, (234, 112), 60.0);
+    let mut cam = Camera::new(lens, &display, 14);
+    let got = film(&scanning_core(), &mut cam, &mut display, 90, true);
+    assert_eq!(got.complete_at, None, "{got:?}");
+    assert!(got.share() < 0.3, "{got:?}");
+    assert_eq!(
+        got.tip.as_deref(),
+        Some("The camera is missing many of the code's frames. Choose Fast beside the code.")
+    );
+}
+
+/// A frame read where the platform keeps it (`scan_planes`, by address) reads as the same
+/// frame copied in (`scan`); a frame whose planes are smaller than it says is not read.
+#[test]
+fn frames_read_in_place_read_as_copied_ones() {
+    let at = |p: &Plane| PlaneAt {
+        address: p.data.as_ptr() as u64,
+        len: p.data.len() as u64,
+        row_stride: p.row_stride,
+        pixel_stride: p.pixel_stride,
+    };
+    let request = evm_request();
+    let prepared = prepare(request.as_bytes(), "airkeys-sign.json", true);
+    let (mut copied, mut in_place) = (Shell::new(), Shell::new());
+    for s in [&mut copied, &mut in_place] {
+        s.open(PHRASE, "");
+        s.act(Action::Scan);
+    }
+    let mut tx = Sender::new(&prepared, MODE, ECC, 60, 60, 0x5157, 0).unwrap();
+    let mut updates = (0, 0);
+    for i in 0..6 {
+        let mut frame = lumen_frame(&mut tx, 300, 200);
+        frame.time_ms = 33 * (i + 1);
+        let planes = CameraPlanes {
+            width: frame.width,
+            height: frame.height,
+            y: at(&frame.y),
+            u: at(&frame.u),
+            v: at(&frame.v),
+            rotation: frame.rotation,
+            time_ms: frame.time_ms,
+            exposure_ns: 0,
+            iso: 0,
+        };
+        let b = in_place.core.scan_planes(planes);
+        let a = copied.core.scan(frame.clone());
+        assert_eq!(a.as_ref().map(|u| &u.view.screen), b.as_ref().map(|u| &u.view.screen), "frame {i}");
+        updates.0 += a.is_some() as u32;
+        updates.1 += b.is_some() as u32;
+        // a Y plane one row short of what the frame says: refused, not read past its end
+        let short =
+            CameraPlanes { y: PlaneAt { len: planes.y.len - frame.width as u64, ..planes.y }, ..planes };
+        assert!(in_place.core.scan_planes(short).is_none());
+        assert!(
+            in_place
+                .core
+                .scan_planes(CameraPlanes { y: PlaneAt { address: 0, ..planes.y }, ..planes })
+                .is_none()
+        );
+    }
+    assert_eq!(updates.0, updates.1);
+    assert!(updates.0 > 0);
 }

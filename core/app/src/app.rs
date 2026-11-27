@@ -51,6 +51,9 @@ pub enum Event {
     /// Where the code is in the camera picture (from the runtime): `None` once it has been out
     /// of view for a moment. `done`: the message is complete, and arrives in a moment.
     Seen { outline: Option<CodeOutline>, done: bool },
+    /// What the person can do about a code whose cells are too small in the picture (from the
+    /// runtime); `None` once it reads well, or has gone.
+    Tip(Option<crate::reading::Tip>),
 }
 
 /// Sizes, never contents: a QR code may hold a recovery phrase.
@@ -62,6 +65,7 @@ impl std::fmt::Debug for Event {
             Event::Progress { received, needed } => write!(f, "Progress({received}/{needed})"),
             Event::QrScanned(b) => write!(f, "QrScanned({} bytes)", b.len()),
             Event::Seen { outline, done } => write!(f, "Seen({}, done: {done})", outline.is_some()),
+            Event::Tip(tip) => write!(f, "Tip({tip:?})"),
         }
     }
 }
@@ -109,6 +113,8 @@ enum Phase {
         bar: f32,
         outline: Option<CodeOutline>,
         done: bool,
+        /// What to do about cells too small to read, while that holds.
+        tip: Option<crate::reading::Tip>,
         problem: Option<Text>,
         typed: Option<Zeroizing<String>>,
     },
@@ -135,8 +141,8 @@ struct Platform {
     awake: bool,
     private: bool,
     listening: Option<Purpose>,
-    /// The JSON of the code on screen.
-    showing: Option<String>,
+    /// The JSON of the code on screen, and its speed.
+    showing: Option<(String, Speed)>,
 }
 
 /// Everything the app knows, in memory only; the open wallet among it.
@@ -153,6 +159,9 @@ pub struct Model {
     wallet: Option<Wallet>,
     /// The account number on the home screen.
     index: u32,
+    /// How fast codes play: a display preference, not a secret, kept until the app is closed
+    /// (nothing is stored).
+    speed: Speed,
     platform: Platform,
 }
 
@@ -166,6 +175,7 @@ impl Default for Model {
             phase: Phase::Welcome,
             wallet: None,
             index: 0,
+            speed: Speed::Fast,
             platform: Platform::default(),
         }
     }
@@ -191,6 +201,43 @@ fn haptic(kind: Haptic) -> Cmd {
 
 /// English and Chinese.
 type Words = (&'static str, &'static str);
+
+/// The scan screen's tip for a code it sees but reads badly: move closer or turn the phone when
+/// its cells are too small, a slower speed when too few of its frames arrive. "Fast" and "Slow"
+/// are the speeds' names beside the code on the web app and a SignThis page.
+pub(crate) fn tip_text(tip: &crate::reading::Tip, lang: Language) -> String {
+    use crate::reading::Tip;
+    let (en, zh): Words = match *tip {
+        Tip::Cells { closer: true, turn: true } => (
+            "The code's squares are too small to read. Move closer, or turn the phone on its side.",
+            "动态码的方格太小，读不出。请靠近一些，或把手机横过来。",
+        ),
+        Tip::Cells { closer: true, turn: false } => (
+            "The code's squares are too small to read. Move closer.",
+            "动态码的方格太小，读不出。请靠近一些。",
+        ),
+        Tip::Cells { .. } => (
+            "The code's squares are too small to read. Turn the phone on its side.",
+            "动态码的方格太小，读不出。请把手机横过来。",
+        ),
+        Tip::Slower { fast: true } => (
+            "The camera is missing many of the code's frames. Choose Fast beside the code.",
+            "摄像头漏掉了动态码的很多帧。请在动态码旁选择“快”。",
+        ),
+        Tip::Slower { fast: false } => (
+            "The camera is missing many of the code's frames. Choose Slow beside the code.",
+            "摄像头漏掉了动态码的很多帧。请在动态码旁选择“慢”。",
+        ),
+    };
+    lang.pick(en, zh).to_string()
+}
+
+/// The speeds of a code screen: the name, and what it is for.
+const SPEEDS: [(Speed, Words, Words); 3] = [
+    (Speed::Slow, ("Slow", "慢"), ("Easiest to read", "最容易读取")),
+    (Speed::Fast, ("Fast", "快"), ("For most cameras", "适合大多数摄像头")),
+    (Speed::Ultra, ("Ultra", "超快"), ("Needs a fast camera", "需要高速摄像头")),
+];
 
 /// The rows of the offline check: its name, what to do while one is on, and what "still
 /// active" means.
@@ -301,7 +348,7 @@ impl Model {
             private,
             listening,
             showing: match &self.phase {
-                Phase::Code { json, .. } => Some(json.clone()),
+                Phase::Code { json, .. } => Some((json.clone(), self.speed)),
                 _ => None,
             },
         }
@@ -330,9 +377,11 @@ impl Model {
         }
         if want.showing != had.showing {
             cmds.push(match (&want.showing, &self.phase) {
-                (Some(json), Phase::Code { message, .. }) => {
-                    code(CodeOp::Show { name: message.file_name(), data: json.clone().into_bytes() })
-                }
+                (Some((json, speed)), Phase::Code { message, .. }) => code(CodeOp::Show {
+                    name: message.file_name(),
+                    data: json.clone().into_bytes(),
+                    speed: *speed,
+                }),
                 _ => code(CodeOp::Hide),
             });
         }
@@ -618,6 +667,7 @@ impl Airkeys {
                     bar: 0.0,
                     outline: None,
                     done: false,
+                    tip: None,
                     problem: None,
                     typed,
                 };
@@ -688,6 +738,7 @@ impl Airkeys {
                     self.back(model);
                 }
             }
+            Action::Speed { speed } => model.speed = speed,
             _ => {}
         }
         Command::done()
@@ -1062,9 +1113,19 @@ impl App for Airkeys {
                 Command::done()
             }
             Event::Seen { outline: seen, done: complete } => {
-                if let Phase::Scan { outline, done, .. } = &mut model.phase {
+                if let Phase::Scan { outline, done, tip, .. } = &mut model.phase {
+                    // the code gone: nothing to say about its cells
+                    if seen.is_none() || complete {
+                        *tip = None;
+                    }
                     *outline = seen;
                     *done = complete;
+                }
+                Command::done()
+            }
+            Event::Tip(next) => {
+                if let Phase::Scan { tip, outline: Some(_), done: false, .. } = &mut model.phase {
+                    *tip = next;
                 }
                 Command::done()
             }
@@ -1166,8 +1227,17 @@ impl App for Airkeys {
                 caption: say(caption),
                 json: json.clone(),
                 message: crate::view::lay_out_json(json),
+                speeds: SPEEDS
+                    .iter()
+                    .map(|&(speed, label, detail)| SpeedChoice {
+                        speed,
+                        label: pick(label),
+                        detail: pick(detail),
+                        selected: speed == model.speed,
+                    })
+                    .collect(),
             },
-            (Phase::Scan { purpose, progress, bar, outline, done, problem, .. }, _) => {
+            (Phase::Scan { purpose, progress, bar, outline, done, tip, problem, .. }, _) => {
                 let (title, hint) = match purpose {
                     Purpose::Request => (
                         ("Scan request", "扫描请求"),
@@ -1213,6 +1283,9 @@ impl App for Airkeys {
                     state,
                     status: pick(status),
                     outline: outline.clone(),
+                    tip: tip
+                        .filter(|_| problem.is_none() && outline.is_some() && !*done)
+                        .map(|t| tip_text(&t, lang)),
                     // a QR code has no parts to count
                     progress: (*purpose == Purpose::Request).then(|| ScanProgress {
                         received,

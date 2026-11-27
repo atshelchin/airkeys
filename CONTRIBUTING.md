@@ -18,7 +18,8 @@ different times. Within protocol version 1:
 
 - a message the other side accepts today must still be accepted, and mean the same;
 - derivation paths, addresses, signing and the checks of §7 do not change;
-- the Lumen Code settings a reader relies on (colours, parity, quiet zone) do not change.
+- codes stay plain Lumen Code v1 that the standard receiver reads; a frame says its own
+  colours and parity, so the speeds (docs/DESIGN.md#the-channel) may change them.
 
 Anything else needs a new protocol version, agreed in an issue first, with both sides and the
 document updated together.

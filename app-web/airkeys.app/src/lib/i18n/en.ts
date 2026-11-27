@@ -306,6 +306,16 @@ export const en = {
 		found: 'Code found. Hold still.',
 		hold: "Hold the phone's code up to the camera."
 	},
+	code: {
+		speed: 'Speed',
+		slow: 'Slow',
+		fast: 'Fast',
+		ultra: 'Ultra',
+		slowNote: 'Easiest to read',
+		fastNote: 'For most cameras',
+		ultraNote: 'Needs a fast camera',
+		showCode: 'Show the code'
+	},
 	ui: {
 		codeLabel: 'Animated code for the Airkeys phone',
 		qrLabel: 'QR code of the address'

@@ -28,6 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -193,6 +198,34 @@ fun HoldButton(text: String, onConfirm: () -> Unit, warn: Boolean) {
             Box(Modifier.fillMaxWidth(progress.value).height(58.dp).background(Color.White.copy(alpha = 0.32f)))
         }
         Text(text, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink.onLamp))
+    }
+}
+
+/**
+ * One of a few choices side by side, the chosen one lit: the speed of a code. Reads as a group
+ * of radio buttons named [label], each with its [details].
+ */
+@Composable
+fun Segmented(options: List<String>, details: List<String>, selected: Int, label: String, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.height(54.dp).clip(shape).background(Ink.surface).border(1.dp, Ink.stroke, shape).padding(3.dp)
+            .semantics { contentDescription = label }.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEachIndexed { i, text ->
+            val on = i == selected
+            val inner = RoundedCornerShape(11.dp)
+            Box(
+                Modifier.weight(1f).fillMaxSize().clip(inner).background(if (on) Ink.raised else Color.Transparent)
+                    .let { if (on) it.border(1.dp, Ink.lamp.copy(alpha = 0.5f), inner) else it }
+                    .selectable(selected = on, role = Role.RadioButton) { onSelect(i) }
+                    .semantics { contentDescription = listOf(text, details.getOrElse(i) { "" }).filter { it.isNotEmpty() }.joinToString(", ") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text, style = Type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Ink.lamp else Ink.dim), maxLines = 1)
+            }
+        }
     }
 }
 

@@ -44,7 +44,7 @@ Needs [bun](https://bun.sh), and Node.js 22.17 or later (Vite runs on it).
 
 ```sh
 bun install
-bun run dev            # http://localhost:5173
+bun run dev            # http://localhost:5173; /dev/codes/ plays test codes for a phone's camera
 bun run build          # → .svelte-kit/cloudflare: the site, every page prerendered
 bun run preview        # serves it with wrangler at http://localhost:4173
 bun run deploy         # build, then wrangler deploy (wrangler.jsonc)
@@ -53,6 +53,7 @@ bun run test           # unit tests, against vectors made by the Rust core
 bun run check          # types
 bun run format         # Prettier; `bun run format:check` only checks, as CI does
 bun run vectors        # remakes src/lib/vectors.json with the core (needs cargo)
+node scripts/code-speeds.mjs   # a code keeps playing at each speed's rate as the speed changes (needs Chrome)
 node scripts/e2e.mjs   # the whole system (after `bun run build`; needs Chrome, Foundry, cargo)
 BITCOIND=… bun scripts/chains/bitcoin.ts   # the Bitcoin client against Bitcoin Core regtest
 ```

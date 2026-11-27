@@ -3,9 +3,11 @@
 //!
 //! ```text
 //!  shell ── dispatch(action) ──► core ──► Update { view, requests }
-//!  camera thread ── scan(frame) ──► Lumen Code or QR reader ──► Update when something changed
-//!                                     (the code's outline, progress, the message)
-//!  display link ── code_frame(area) ──► Lumen Code sender ──► the next frame's pixels
+//!  camera thread ── scan_planes(frame) ──► Lumen Code or QR reader ──► Update when something
+//!                                          changed (the code's outline, progress, a tip, the message)
+//!                 ── camera_control() ──► the exposure, focus and frame rate to set
+//!  display link ── code_frame(area) ──► Lumen Code sender ──► the next frame's pixels, and
+//!                                       when the one after is due (the speed's rate)
 //! ```
 //!
 //! Every call answers synchronously: there are no callbacks into the shell and no threads
@@ -13,25 +15,20 @@
 //! requests of each update it gets, in order, and shows the view with the highest `rev`.
 
 use crate::app::{Airkeys, Effect, Event};
+use crate::camera::{CameraAbilities, CameraControl, Steer};
 use crate::ops::{Action, CodeOp, Request};
+use crate::picture::{Crop, FrameRef, PlaneRef, prepare_luma};
+use crate::plan::{Area, ECC, MODE, QUIET};
+use crate::reading::{LumenReader, ScanReport};
 use crate::sight::{DONE_MS, Picture, Sight};
-use crate::view::{CodeOutline, Corner, ViewModel};
+use crate::view::{CodeOutline, Corner, Speed, ViewModel};
 use crux_core::Core;
 use lumen::Renderer;
-use lumen::scan::{Scanner, YuvImage};
-use lumen::transfer::{Finish, Limits, Prepared, Receiver, Sender, prepare};
+use lumen::transfer::{Prepared, Sender, prepare};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use zeroize::Zeroize;
 
-/// Frames per second of a code on the phone's screen. Laptop webcams film at 15–30 fps,
-/// so each frame is captured at least once or twice.
-pub const CODE_FPS: u32 = 10;
-/// Four colours, 22 % parity: robust on poor webcams; a reply fits in a few frames anyway.
-const CODE_MODE: usize = 1;
-const CODE_ECC: usize = 2;
-/// The quiet zone around the code, in cells.
-const QUIET: usize = 2;
 /// Messages are at most 1 MiB (PROTOCOL §2.6).
 const MAX_RECEIVE: u64 = airkeys_wallet::protocol::MAX_MESSAGE as u64;
 
@@ -43,7 +40,7 @@ pub struct Update {
     pub requests: Vec<Request>,
 }
 
-/// One plane of a camera image: sample (x, y) is `data[y · row_stride + x · pixel_stride]`.
+/// One plane of a camera image, copied: sample (x, y) is `data[y · row_stride + x · pixel_stride]`.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct Plane {
     pub data: Vec<u8>,
@@ -51,9 +48,9 @@ pub struct Plane {
     pub pixel_stride: u32,
 }
 
-/// A camera frame in Y′CbCr 4:2:0 (full range), as AVFoundation and CameraX deliver it.
-/// iOS biplanar frames pass their interleaved chroma plane as `u` and again, one byte on,
-/// as `v`.
+/// A camera frame in Y′CbCr 4:2:0 (full range), copied into the call: for tests and tools.
+/// A camera hands its frames over in place ([`CameraPlanes`]). iOS biplanar frames pass
+/// their interleaved chroma plane as `u` and again, one byte on, as `v`.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct CameraFrame {
     pub width: u32,
@@ -70,32 +67,103 @@ pub struct CameraFrame {
     pub time_ms: u64,
 }
 
-/// A code frame: one pixel per cell (RGBA, quiet zone included). Draw it scaled up with
-/// nearest-neighbour filtering — never smoothed — on a dark background.
+/// One plane of a camera frame where the platform keeps it: `len` bytes from `address` (a
+/// direct buffer's), sample (x, y) at `y · row_stride + x · pixel_stride`.
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct PlaneAt {
+    pub address: u64,
+    pub len: u64,
+    pub row_stride: u32,
+    pub pixel_stride: u32,
+}
+
+/// A camera frame read where it lies, without a copy: CameraX's `ImageProxy` planes (their
+/// direct buffers' addresses). The memory must stay valid and unchanged until
+/// [`AirkeysCore::scan_planes`] returns (CameraX: the image is closed after the call).
+#[derive(Clone, Copy, Debug, uniffi::Record)]
+pub struct CameraPlanes {
+    pub width: u32,
+    pub height: u32,
+    pub y: PlaneAt,
+    pub u: PlaneAt,
+    pub v: PlaneAt,
+    /// As [`CameraFrame::rotation`].
+    pub rotation: u32,
+    /// As [`CameraFrame::time_ms`].
+    pub time_ms: u64,
+    /// The exposure (ns) and sensitivity (ISO) the camera reports for its latest capture
+    /// (Camera2's capture result); 0 when it does not say.
+    pub exposure_ns: u64,
+    pub iso: u32,
+}
+
+/// Where a code is drawn: the area it may fill, in the screen's pixels, how large a pixel is,
+/// and how often the screen refreshes.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct CodeArea {
+    pub width: u32,
+    pub height: u32,
+    /// Pixels a dp (Android: `DisplayMetrics.density`).
+    pub scale: f32,
+    /// Millimetres a pixel (Android: 25.4 / `DisplayMetrics.xdpi`); 0 when unknown.
+    pub mm_per_px: f32,
+    /// The display's refresh rate (Android: `Display.refreshRate`); 0 when unknown.
+    pub refresh_hz: f32,
+}
+
+/// A code frame: one pixel per cell (RGBA, quiet zone included). Draw it `cell_px` times as
+/// large with nearest-neighbour filtering — never smoothed — centred on a dark background, and
+/// show the next one `1 / fps` seconds after this one, on the refresh nearest that time.
 #[derive(Clone, Debug, uniffi::Record)]
 pub struct CodeFrame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// Screen pixels a cell.
+    pub cell_px: u32,
+    /// Frames a second at the current speed on this display.
+    pub fps: f32,
 }
 
-/// The message on screen, and its code for the area last asked for.
+/// The message on screen, its speed, and its code for the area last asked for.
 struct CodeStream {
     prepared: Prepared,
-    area: (u32, u32),
+    speed: Speed,
+    area: (u32, u32, u32, u32),
     code: Option<(Sender, Renderer)>,
+    /// Screen pixels a cell, for the area last asked for.
+    cell_px: usize,
+    /// One pixel per cell, kept between frames: the quiet zone stays ink.
+    pixels: Vec<u32>,
 }
 
 enum Reader {
-    Lumen { scanner: Box<Scanner>, receiver: Box<Receiver>, progress: (u32, u32) },
+    Lumen(Box<LumenReader>),
     Qr,
+}
+
+/// QR codes are read in grey at no more than this many pixels on the long side: a SeedQR has
+/// 21 to 29 modules, large in the picture, and the old camera's 1280 × 960 read them all.
+const QR_SIDE: f64 = 1280.0;
+
+/// A frame as the readers take it: its planes borrowed, and what the camera says of it.
+struct Shot<'a> {
+    frame: FrameRef<'a>,
+    rotation: u32,
+    time_ms: u64,
+    exposure: (u64, u32),
 }
 
 struct Reception {
     reader: Reader,
+    /// The image last scanned (a part of the frame, scaled): it may show a SeedQR.
     y: Vec<u8>,
     cbcr: Vec<u8>,
     sight: Sight,
+    steer: Steer,
+    /// The last frame's size and what the camera reported of it, and when it was taken.
+    last: (u32, u32, u64, u32),
+    last_time: u64,
     /// The complete message and when it completed: it goes to the app once the complete state
     /// has shown for [`DONE_MS`].
     finished: Option<(Event, u64)>,
@@ -120,6 +188,7 @@ pub struct AirkeysCore {
     core: Mutex<Core<Airkeys>>,
     send: Mutex<Option<CodeStream>>,
     recv: Mutex<Option<Reception>>,
+    camera: Mutex<CameraAbilities>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -136,6 +205,7 @@ impl AirkeysCore {
             core: Mutex::new(Core::new()),
             send: Mutex::new(None),
             recv: Mutex::new(None),
+            camera: Mutex::new(CameraAbilities::default()),
         })
     }
 
@@ -153,10 +223,98 @@ impl AirkeysCore {
     /// shows (the code's outline, progress) or moved the reading on (a complete message, a QR
     /// code); `None` otherwise. Frames that arrive while nothing is being read are ignored.
     pub fn scan(&self, frame: CameraFrame) -> Option<Update> {
+        fn plane(p: &Plane) -> PlaneRef<'_> {
+            PlaneRef {
+                data: &p.data,
+                row_stride: p.row_stride as usize,
+                pixel_stride: p.pixel_stride as usize,
+            }
+        }
+        let f = FrameRef {
+            width: frame.width as usize,
+            height: frame.height as usize,
+            y: plane(&frame.y),
+            u: plane(&frame.u),
+            v: plane(&frame.v),
+        };
+        self.shoot(Shot { frame: f, rotation: frame.rotation, time_ms: frame.time_ms, exposure: (0, 0) })
+    }
+
+    /// A camera frame read where the platform keeps it (see [`CameraPlanes`]), from any
+    /// thread: as [`scan`](Self::scan), without copying the frame. Only the part of it around
+    /// the code is read, scaled to the size the scanner needs.
+    pub fn scan_planes(&self, frame: CameraPlanes) -> Option<Update> {
+        fn plane(p: &PlaneAt) -> Option<PlaneRef<'_>> {
+            if p.address == 0 || p.len == 0 || p.len > isize::MAX as u64 {
+                return None;
+            }
+            // SAFETY: the shell passes a direct buffer's address and capacity, valid and
+            // unchanged for the duration of this call (CameraPlanes); every read below is
+            // checked against `len` (FrameRef::is_valid) before it is made.
+            let data = unsafe { std::slice::from_raw_parts(p.address as usize as *const u8, p.len as usize) };
+            Some(PlaneRef { data, row_stride: p.row_stride as usize, pixel_stride: p.pixel_stride as usize })
+        }
+        let (Some(y), Some(u), Some(v)) = (plane(&frame.y), plane(&frame.u), plane(&frame.v)) else {
+            return None;
+        };
+        let f = FrameRef { width: frame.width as usize, height: frame.height as usize, y, u, v };
+        self.shoot(Shot {
+            frame: f,
+            rotation: frame.rotation,
+            time_ms: frame.time_ms,
+            exposure: (frame.exposure_ns, frame.iso),
+        })
+    }
+
+    /// What the camera can do, once it is open (and again if that changes: a held exposure
+    /// refused). Its steering starts from it.
+    pub fn camera_opened(&self, abilities: CameraAbilities) {
+        *lock(&self.camera) = abilities;
+    }
+
+    /// What the camera should do now: exposure, frame rate, focus. Ask after each frame; apply
+    /// what changed. While nothing is read: the camera's own exposure at its steady rate.
+    pub fn camera_control(&self) -> CameraControl {
+        let a = *lock(&self.camera);
+        match lock(&self.recv).as_ref() {
+            Some(r) => r.steer.control(&a, r.last.0, r.last.1),
+            None => Steer::new(&a).control(&a, 1, 1),
+        }
+    }
+
+    /// What happened to the camera's exposure since last asked (each hold, each release and
+    /// why), one line each, for a debug log; empty while nothing is read.
+    pub fn camera_events(&self) -> Vec<String> {
+        lock(&self.recv).as_mut().map(|r| r.steer.take_events()).unwrap_or_default()
+    }
+
+    /// Numbers about the last second of reading a code, for a debug log (no contents); `None`
+    /// while no code is being read.
+    pub fn scan_report(&self) -> Option<ScanReport> {
+        let recv = lock(&self.recv);
+        let r = recv.as_ref()?;
+        let Reader::Lumen(reader) = &r.reader else { return None };
+        let mut report = reader.report(r.last_time);
+        report.exposure_ns = r.last.2;
+        report.iso = r.last.3;
+        report.exposure_held = r.steer.holding();
+        if let Some((e, i)) = r.steer.requested() {
+            report.exposure_req_ns = e;
+            report.iso_req = i;
+        }
+        report.tip =
+            reader.tip().map_or(String::new(), |t| crate::app::tip_text(&t, crate::view::Language::En));
+        Some(report)
+    }
+}
+
+impl AirkeysCore {
+    fn shoot(&self, shot: Shot) -> Option<Update> {
         let events = {
+            let abilities = *lock(&self.camera);
             let mut recv = lock(&self.recv);
             let r = recv.as_mut()?;
-            let events = r.scan(&frame);
+            let events = r.scan(&shot, &abilities);
             if events.iter().any(|e| matches!(e, Event::Received(_) | Event::QrScanned(_))) {
                 *recv = None;
             }
@@ -176,7 +334,10 @@ impl AirkeysCore {
         }
         update
     }
+}
 
+#[uniffi::export]
+impl AirkeysCore {
     /// A complete message that arrived without the camera — automated device tests, where
     /// an emulator's camera cannot film a code. It takes the same path as a scanned one,
     /// review and confirmation included; the core takes it only on the request scan screen.
@@ -185,29 +346,14 @@ impl AirkeysCore {
         self.event(Event::Received(message))
     }
 
-    /// The next frame of the code on screen, or `None` when none is shown. Call it
-    /// [`code_fps`] times a second while the view shows a code, with the size of the area
-    /// the code may fill (any unit: only its shape counts). The code takes that shape: on a
-    /// phone, a tall code from the title to the buttons.
-    pub fn code_frame(&self, width: u32, height: u32) -> Option<CodeFrame> {
+    /// The next frame of the code on screen, or `None` when none is shown. Call it at the
+    /// frame's `fps` while the view shows a code, with the area the code may fill. The code
+    /// takes the area's shape (on a phone, a tall code from the title to the buttons) and, for
+    /// a large message, as many cells as the speed allows in it.
+    pub fn code_frame(&self, area: CodeArea) -> Option<CodeFrame> {
         let mut send = lock(&self.send);
-        let s = send.as_mut()?;
-        let (sender, r) = s.shaped(width, height)?;
-        let frame = sender.next_frame();
-        let mut pixels = vec![r.ink; r.width * r.height];
-        r.cell_pixels(&frame.cells, &mut pixels);
-        Some(CodeFrame {
-            width: r.width as u32,
-            height: r.height as u32,
-            rgba: pixels.iter().flat_map(|p| p.to_le_bytes()).collect(),
-        })
+        send.as_mut()?.frame(area)
     }
-}
-
-/// Frames per second at which to call `code_frame`.
-#[uniffi::export]
-pub fn code_fps() -> u32 {
-    CODE_FPS
 }
 
 /// Where to draw `outline` (`Screen::Scan`) in a view `width` × `height` (any unit) that shows
@@ -250,10 +396,15 @@ impl AirkeysCore {
 
     fn code(&self, op: CodeOp) {
         match op {
-            CodeOp::Show { name, data } => *lock(&self.send) = Some(CodeStream::new(&name, &data)),
+            CodeOp::Show { name, data, speed } => {
+                *lock(&self.send) = Some(CodeStream::new(&name, &data, speed))
+            }
             CodeOp::Hide => *lock(&self.send) = None,
-            CodeOp::Listen => *lock(&self.recv) = Some(Reception::new(Reader::lumen())),
-            CodeOp::ListenQr => *lock(&self.recv) = Some(Reception::new(Reader::Qr)),
+            CodeOp::Listen => {
+                let reader = Reader::Lumen(Box::new(LumenReader::new(MAX_RECEIVE)));
+                *lock(&self.recv) = Some(Reception::new(reader, &lock(&self.camera)))
+            }
+            CodeOp::ListenQr => *lock(&self.recv) = Some(Reception::new(Reader::Qr, &lock(&self.camera))),
             CodeOp::Stop => *lock(&self.recv) = None,
         }
     }
@@ -269,143 +420,110 @@ fn transfer_id() -> u16 {
     h.finish() as u16
 }
 
-/// Cells across the short side of the code, from large cells to small: the first that lets a
-/// reader read the message within [`READ_FRAMES`] frames is shown. A webcam across a desk
-/// reads large cells best (in a simulated 720p webcam, these read from a code 260 px wide in
-/// its image, 44 even from 200 px); a larger message (all 100 accounts: about 9 KB) keeps the
-/// last of them and takes more frames.
-const SHORT_SIDES: [usize; 3] = [44, 52, 60];
-const READ_FRAMES: usize = 4;
-/// Lumen's limit on a code's shape, long side to short.
-const MAX_ASPECT: f64 = 2.4;
-
-/// The grid (cells across, down) for a payload in an area of the screen: as tall or as wide
-/// as the area, quiet zone included, and the largest cells that read fast.
-fn grid(prepared: &Prepared, width: u32, height: u32) -> (usize, usize) {
-    let (short, long) = (width.min(height).max(1) as f64, width.max(height).max(1) as f64);
-    let aspect = (long / short).min(MAX_ASPECT);
-    let shape = |side: usize| {
-        let q = 2 * QUIET;
-        let along = (((side + q) as f64 * aspect).floor() as usize).saturating_sub(q);
-        let along = along.clamp(side, (side as f64 * MAX_ASPECT) as usize);
-        if width > height { (along, side) } else { (side, along) }
-    };
-    SHORT_SIDES
-        .into_iter()
-        .map(shape)
-        .find(|&(x, y)| frames_to_read(prepared, x, y) <= READ_FRAMES)
-        .unwrap_or_else(|| shape(SHORT_SIDES[SHORT_SIDES.len() - 1]))
-}
-
-/// The frames a reader that catches every one needs: the sender's own schedule played into a
-/// receiver. `usize::MAX` past `READ_FRAMES`.
-fn frames_to_read(prepared: &Prepared, x: usize, y: usize) -> usize {
-    let Some(mut sender) = Sender::new(prepared, CODE_MODE, CODE_ECC, x, y, 0, 0) else {
-        return usize::MAX;
-    };
-    let mut receiver = Receiver::new();
-    for n in 1..=READ_FRAMES {
-        for packet in sender.next_packets() {
-            receiver.push(&packet);
-        }
-        if receiver.try_finish().is_some() {
-            return n;
-        }
-    }
-    usize::MAX
-}
-
 impl CodeStream {
-    fn new(name: &str, data: &[u8]) -> CodeStream {
-        CodeStream { prepared: prepare(data, name, true), area: (0, 0), code: None }
+    fn new(name: &str, data: &[u8], speed: Speed) -> CodeStream {
+        CodeStream {
+            prepared: prepare(data, name, true),
+            speed,
+            area: (0, 0, 0, 0),
+            code: None,
+            cell_px: 1,
+            pixels: Vec::new(),
+        }
     }
 
-    /// The code for an area: made again, as a new transfer, when the area changes its grid.
-    fn shaped(&mut self, width: u32, height: u32) -> Option<(&mut Sender, &Renderer)> {
-        if self.code.is_none() || self.area != (width, height) {
-            self.area = (width, height);
-            let (x, y) = grid(&self.prepared, width, height);
-            if self.code.as_ref().is_none_or(|(s, _)| (s.layout.x, s.layout.y) != (x, y)) {
-                let sender = Sender::new(&self.prepared, CODE_MODE, CODE_ECC, x, y, transfer_id(), 0)?;
+    /// The next frame for an area. The code is made again, as a new transfer, when the area
+    /// changes its grid.
+    fn frame(&mut self, area: CodeArea) -> Option<CodeFrame> {
+        let key = (area.width, area.height, area.scale.to_bits(), area.mm_per_px.to_bits());
+        if self.code.is_none() || self.area != key {
+            self.area = key;
+            let to = Area {
+                width: area.width as f64,
+                height: area.height as f64,
+                scale: area.scale as f64,
+                mm_per_px: area.mm_per_px as f64,
+            };
+            let g = crate::plan::grid(&self.prepared, to);
+            self.cell_px = g.s;
+            if self.code.as_ref().is_none_or(|(s, _)| (s.layout.x, s.layout.y) != (g.x, g.y)) {
+                let sender = Sender::new(&self.prepared, MODE, ECC, g.x, g.y, transfer_id(), 0)?;
                 let renderer = Renderer::new(&sender.layout, sender.mode, 1, QUIET);
+                self.pixels = vec![renderer.ink; renderer.width * renderer.height];
                 self.code = Some((sender, renderer));
             }
         }
-        self.code.as_mut().map(|(s, r)| (s, &*r))
-    }
-}
-
-impl Reader {
-    fn lumen() -> Reader {
-        let receiver = Receiver::with_limits(Limits { max_size: MAX_RECEIVE, ..Limits::default() });
-        Reader::Lumen { scanner: Box::new(Scanner::new()), receiver: Box::new(receiver), progress: (0, 0) }
+        let (sender, r) = self.code.as_mut()?;
+        r.cell_pixels(&sender.next_frame().cells, &mut self.pixels);
+        let mut rgba = Vec::with_capacity(self.pixels.len() * 4);
+        for p in &self.pixels {
+            rgba.extend_from_slice(&p.to_le_bytes());
+        }
+        Some(CodeFrame {
+            width: r.width as u32,
+            height: r.height as u32,
+            rgba,
+            cell_px: self.cell_px as u32,
+            fps: self.speed.fps(area.refresh_hz),
+        })
     }
 }
 
 impl Reception {
-    fn new(reader: Reader) -> Reception {
-        Reception { reader, y: Vec::new(), cbcr: Vec::new(), sight: Sight::default(), finished: None }
+    fn new(reader: Reader, abilities: &CameraAbilities) -> Reception {
+        Reception {
+            reader,
+            y: Vec::new(),
+            cbcr: Vec::new(),
+            sight: Sight::default(),
+            steer: Steer::new(abilities),
+            last: (0, 0, 0, 0),
+            last_time: 0,
+            finished: None,
+        }
     }
 
-    /// Copies the frame into the tightly packed layout the scanner reads; `false` when the
-    /// planes are smaller than their stated size.
-    fn pack(&mut self, f: &CameraFrame) -> bool {
-        let (w, h) = (f.width as usize, f.height as usize);
-        let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-        let ys = f.y.row_stride as usize;
-        // sizes come from the platform: checked, so a strange frame cannot overflow (armv7)
-        let y_end = (h - 1).checked_mul(ys).and_then(|n| n.checked_add(w));
-        if w < 16 || h < 16 || ys < w || y_end.is_none_or(|end| f.y.data.len() < end) {
-            return false;
-        }
-        let fits = |p: &Plane| {
-            (ch - 1)
-                .checked_mul(p.row_stride as usize)
-                .zip((cw - 1).checked_mul(p.pixel_stride as usize))
-                .and_then(|(a, b)| a.checked_add(b))
-                .is_some_and(|last| last < p.data.len())
-        };
-        if !fits(&f.u) || !fits(&f.v) {
-            return false;
-        }
-        self.y.clear();
-        for row in 0..h {
-            self.y.extend_from_slice(&f.y.data[row * ys..row * ys + w]);
-        }
-        self.cbcr.clear();
-        self.cbcr.reserve(cw * ch * 2);
-        let (ur, up, vr, vp) = (
-            f.u.row_stride as usize,
-            f.u.pixel_stride as usize,
-            f.v.row_stride as usize,
-            f.v.pixel_stride as usize,
-        );
-        for row in 0..ch {
-            for col in 0..cw {
-                self.cbcr.push(f.u.data[row * ur + col * up]);
-                self.cbcr.push(f.v.data[row * vr + col * vp]);
-            }
-        }
-        true
-    }
-
-    /// What a frame changed: the code's outline, the progress, then the message once the
-    /// complete state has shown (and nothing more is read after it).
-    fn scan(&mut self, frame: &CameraFrame) -> Vec<Event> {
-        let now = frame.time_ms;
+    /// What a frame changed: the code's outline, the progress, the tip, then the message once
+    /// the complete state has shown (and nothing more is read after it).
+    fn scan(&mut self, shot: &Shot, abilities: &CameraAbilities) -> Vec<Event> {
+        let now = shot.time_ms;
         if let Some((_, at)) = &self.finished {
             if now.saturating_sub(*at) < DONE_MS {
                 return Vec::new();
             }
             return self.finished.take().map(|(event, _)| event).into_iter().collect();
         }
-        if !self.pack(frame) {
+        let f = &shot.frame;
+        if !f.is_valid() {
             return Vec::new();
         }
-        let (corners, progress, complete) = self.read(frame.width as usize, frame.height as usize);
-        let picture = Picture::new(frame.width, frame.height, frame.rotation);
+        self.last = (f.width as u32, f.height as u32, shot.exposure.0, shot.exposure.1);
+        self.last_time = now;
+        let mut events = Vec::new();
+        let (corners, complete) = match &mut self.reader {
+            Reader::Qr => {
+                let k = (QR_SIDE / f.width.max(f.height) as f64).min(1.0);
+                let crop = Crop::full(f.width, f.height, k);
+                let size = prepare_luma(f, &crop, &mut self.y);
+                let (corners, payload) = read_qr(&self.y, size);
+                let corners = corners
+                    .map(|c| c.map(|[x, y]| crop.in_frame(size, [x as f64, y as f64]).map(|v| v as f32)));
+                (corners, payload.map(Event::QrScanned))
+            }
+            Reader::Lumen(reader) => {
+                let read = reader.read(f, shot.rotation, now, abilities.fps, &mut self.y, &mut self.cbcr);
+                self.steer.frame(abilities, f, shot.exposure, now, read.sighting, reader.sender_fps());
+                if let Some((received, needed)) = read.progress {
+                    events.push(Event::Progress { received, needed });
+                }
+                if let Some(tip) = read.tip {
+                    events.push(Event::Tip(tip));
+                }
+                (read.corners, read.message.map(Event::Received))
+            }
+        };
+        let picture = Picture::new(f.width as u32, f.height as u32, shot.rotation);
         let seen = self.sight.frame(picture, corners, now);
-        let mut events: Vec<Event> = progress.into_iter().collect();
         if let Some(message) = complete {
             events.push(Event::Seen { outline: self.sight.shown(), done: true });
             self.finished = Some((message, now));
@@ -414,51 +532,23 @@ impl Reception {
         }
         events
     }
+}
 
-    /// Reads the packed frame: where the code is (frame pixels, its corners in order around
-    /// it), the progress when it changed, and the message when it is complete.
-    fn read(&mut self, w: usize, h: usize) -> (Option<[[f32; 2]; 4]>, Option<Event>, Option<Event>) {
-        match &mut self.reader {
-            Reader::Qr => {
-                let y = &self.y;
-                let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, yy| y[yy * w + x]);
-                let mut corners = None;
-                for grid in img.detect_grids() {
-                    let at = qr_corners(&grid.bounds, rqrr::BitGrid::size(&grid.grid));
-                    corners.get_or_insert(at);
-                    let mut payload = Vec::new();
-                    if grid.decode_to(&mut payload).is_ok() {
-                        return (Some(at), None, Some(Event::QrScanned(payload)));
-                    }
-                }
-                (corners, None, None)
-            }
-            Reader::Lumen { scanner, receiver, progress } => {
-                let img = YuvImage { width: w, height: h, y: &self.y, cbcr: &self.cbcr };
-                let result = scanner.scan_yuv(&img, None, None);
-                if !result.ok {
-                    return (None, None, None);
-                }
-                let corners = result.stats.as_ref().map(|s| s.corners.map(|[x, y]| [x as f32, y as f32]));
-                for cw in result.codewords.iter().filter(|c| c.ok) {
-                    if let Some(bytes) = &cw.bytes {
-                        receiver.push(bytes);
-                    }
-                }
-                if let Some(Finish::File { bytes, .. }) = receiver.try_finish() {
-                    return (corners, None, Some(Event::Received(bytes)));
-                }
-                let changed = receiver.progress().and_then(|p| {
-                    let now = (p.received, p.needed.unwrap_or(0));
-                    (now != *progress).then(|| {
-                        *progress = now;
-                        Event::Progress { received: now.0, needed: now.1 }
-                    })
-                });
-                (corners, changed, None)
-            }
+/// Reads a QR code from a grey image: where it is (the image's pixels, corners in order
+/// around it) and its payload, when one decodes.
+fn read_qr(y: &[u8], (w, h): (usize, usize)) -> (Option<[[f32; 2]; 4]>, Option<Vec<u8>>) {
+    let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, yy| y[yy * w + x]);
+    let mut corners = None;
+    for grid in img.detect_grids() {
+        let at = qr_corners(&grid.bounds, rqrr::BitGrid::size(&grid.grid));
+        corners.get_or_insert(at);
+        let mut payload = Vec::new();
+        if grid.decode_to(&mut payload).is_ok() {
+            return (Some(at), Some(payload));
         }
+        payload.zeroize();
     }
+    (corners, None)
 }
 
 /// The corners of a QR code `size` modules across. rqrr places the far ones a module past the

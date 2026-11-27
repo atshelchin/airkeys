@@ -17,6 +17,9 @@ declare module 'lumen-code/src/core/transfer.js' {
 		nextPackets(): Uint8Array[];
 		/** The next frame's cells, and the grid they fill. */
 		nextFrame(): { cells: Uint8Array; layout: unknown; seq: number };
+		/** File bytes a frame carries. */
+		bytesPerFrame(): number;
+		layout: { X: number; Y: number };
 	}
 
 	export class Receiver {
@@ -47,5 +50,33 @@ declare module 'lumen-code/src/core/render.js' {
 		height: number;
 		/** Draws a frame's cells into RGBA pixels. */
 		draw(cells: Uint8Array, out: Uint32Array): void;
+		/** A frame's cells, one pixel each, into (X + 2·quiet) × (Y + 2·quiet) RGBA pixels. */
+		cellPixels(cells: Uint8Array, out: Uint32Array): void;
+		/** Everything but the cells, at full size: transparent where a cell shows through. */
+		maskLayer(): Uint32Array;
+		/** The background's colour, as an RGBA pixel. */
+		ink: number;
 	}
+}
+
+declare module 'lumen-code/src/core/layout.js' {
+	export interface Layout {
+		X: number;
+		Y: number;
+	}
+	export const MIN_DIM: number;
+	export const MAX_DIM: number;
+	export function makeLayout(X: number, Y: number): Layout;
+	/** The codeword length and its parity bytes for a grid, colour mode and parity level. */
+	export function chooseCodeword(
+		layout: Layout,
+		mode: number,
+		ecc: number
+	): { n: number; nsym: number };
+	export function codewordsPerFrame(layout: Layout, mode: number, n: number): number;
+}
+
+declare module 'lumen-code/src/core/frame.js' {
+	/** File bytes a packet of a codeword carries. */
+	export function packetDataSize(n: number, nsym: number): number;
 }

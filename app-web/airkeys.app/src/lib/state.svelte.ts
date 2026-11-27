@@ -5,6 +5,7 @@ import { NETWORKS, registry, type Chain, type Network, type Token } from './regi
 import { isIndex, type Account } from './protocol';
 import { isHttpUrl } from './chains/net';
 import { isLang, lang, type Lang } from './i18n/index.svelte';
+import { isSpeed, type Speed } from './lumen/speed';
 
 export interface Settings {
 	/** Endpoint per chain key: "bitcoin", "evm:<chainId>". */
@@ -26,6 +27,8 @@ export interface Settings {
 	/** `false`: bunker mode off — a plain cold wallet. A send moves only what is entered, Home
 	 * does not ask to move anything, and receiving stays on one account. On when absent. */
 	bunker?: boolean;
+	/** How fast a code plays for the phone: "slow" or "ultra"; Fast when absent. */
+	codeSpeed?: Speed;
 }
 
 const KEY = 'airkeys.v1';
@@ -124,6 +127,7 @@ function load(): { accounts: Account[]; settings: Settings } {
 				...(typeof s.fx === 'string' && isHttpUrl(s.fx) ? { fx: s.fx } : {}),
 				...(isLang(s.lang) ? { lang: s.lang } : {}),
 				...(s.bunker === false ? { bunker: false } : {}),
+				...(isSpeed(s.codeSpeed) && s.codeSpeed !== 'fast' ? { codeSpeed: s.codeSpeed } : {}),
 				...(isObject(s.tokens) ? { tokens: storedTokens(s.tokens) } : {})
 			}
 		};
@@ -159,6 +163,16 @@ export const bunkerOn = () => store.settings.bunker !== false;
 export function setBunker(on: boolean) {
 	if (on) delete store.settings.bunker;
 	else store.settings.bunker = false;
+	save();
+}
+
+/** How fast codes play: Fast unless another speed was chosen. */
+export const codeSpeed = (): Speed => store.settings.codeSpeed ?? 'fast';
+
+/** Plays codes at a speed, now and on the next visit. */
+export function setCodeSpeed(speed: Speed) {
+	if (speed === 'fast') delete store.settings.codeSpeed;
+	else store.settings.codeSpeed = speed;
 	save();
 }
 

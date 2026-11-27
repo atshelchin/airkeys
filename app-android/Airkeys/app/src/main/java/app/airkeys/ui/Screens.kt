@@ -59,6 +59,7 @@ import app.airkeys.core.JsonKind
 import app.airkeys.core.JsonPiece
 import app.airkeys.core.PasskeyView
 import app.airkeys.core.Action
+import app.airkeys.core.CodeArea
 import app.airkeys.core.CodeFrame
 import app.airkeys.core.WheelPage
 import app.airkeys.core.PhraseInput
@@ -73,12 +74,12 @@ import kotlinx.coroutines.delay
 
 /** Draws the core's view; every tap becomes an action for the core. */
 @Composable
-fun App(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int, Int) -> CodeFrame?, camera: @Composable () -> Unit) {
+fun App(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (CodeArea) -> CodeFrame?, camera: @Composable () -> Unit) {
     CompositionLocalProvider(LocalLanguage provides view.language) { Screens(view, act, codeFrame, camera) }
 }
 
 @Composable
-private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int, Int) -> CodeFrame?, camera: @Composable () -> Unit) {
+private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (CodeArea) -> CodeFrame?, camera: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
         when (val s = view.screen) {
             is Screen.Offline -> Offline(s)
@@ -134,7 +135,16 @@ private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int
                         style = Type.body.copy(color = Ink.lamp, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { reading = !reading }.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
-                }, actions = { PrimaryButton(tr("Done", "完成"), { act(Action.Done) }) }) {
+                }, actions = {
+                    // one row: the speeds, and Done
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Segmented(
+                            s.speeds.map { it.label }, s.speeds.map { it.detail }, s.speeds.indexOfFirst { it.selected },
+                            tr("Speed", "速度"), Modifier.weight(1.6f),
+                        ) { act(Action.Speed(s.speeds[it].speed)) }
+                        PrimaryButton(tr("Done", "完成"), { act(Action.Done) }, Modifier.weight(1f))
+                    }
+                }) {
                     if (reading) {
                         Text(tr("What the code says", "动态码的内容"), style = Type.heading)
                         // a line at a time, drawn as it scrolls into view: a page of 100 accounts is
@@ -172,6 +182,8 @@ private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Int
                     Notice(s.problem!!, Ink.danger)
                 } else {
                     ScanPanel(s.state, s.status, s.progress)
+                    // the code is in view and its cells are too small for the camera
+                    s.tip?.let { Notice(it, Ink.lamp) }
                     Text(s.hint, style = Type.dim)
                 }
             }

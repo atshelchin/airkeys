@@ -84,13 +84,18 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Debug builds only: `adb shell am start -n app.airkeys/.MainActivity --es airkeys.deliver <base64 JSON>`
-     * hands the open scan screen a message, as if the camera had read it (emulators cannot
-     * film a code). It goes through the same review and confirmation.
+     * Debug builds only:
+     * - `adb shell am start -n app.airkeys/.MainActivity --es airkeys.deliver <base64 JSON>`
+     *   hands the open scan screen a message, as if the camera had read it (emulators cannot
+     *   film a code). It goes through the same review and confirmation.
+     * - `adb shell am start -n app.airkeys/.MainActivity --ez airkeys.scan true` presses Scan:
+     *   the request scanner with a wallet open, the SeedQR camera on the welcome screen (to try
+     *   the camera; nothing is typed or read).
      */
     private fun testHooks(intent: Intent?) {
-        if (!BuildConfig.TEST_HOOKS) return
-        val message = intent?.getStringExtra("airkeys.deliver") ?: return
+        if (!BuildConfig.TEST_HOOKS || intent == null) return
+        if (intent.getBooleanExtra("airkeys.scan", false)) shell.dispatch(Action.Scan)
+        val message = intent.getStringExtra("airkeys.deliver") ?: return
         shell.deliver(Base64.decode(message, Base64.DEFAULT))
     }
 
@@ -115,7 +120,7 @@ class MainActivity : ComponentActivity() {
         if (!shell.cameraOn || !granted) return
         // its errors come on the main thread (the provider's listener)
         val camera = remember {
-            ScanCamera(this, shell::frame) { detail ->
+            ScanCamera(this, shell) { detail ->
                 shell.dispatch(Action.CameraFailed(tr(shell.view.language, "The camera could not start: $detail", "摄像头无法启动：$detail")))
             }
         }

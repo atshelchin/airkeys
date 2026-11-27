@@ -10,13 +10,14 @@
 	} from '#lib/chains/index.ts';
 	import { encode, isIndex, parseMessage, type Account, type Signed } from '#lib/protocol.ts';
 	import { explorerLink, NETWORK_NAMES } from '#lib/registry.ts';
-	import { addAccounts, bunkerOn, nextPage, store } from '#lib/state.svelte.ts';
+	import { addAccounts, bunkerOn, codeSpeed, nextPage, store } from '#lib/state.svelte.ts';
 	import { ensure, freshIndex, holdingOf, refresh } from '#lib/holdings.svelte.ts';
 	import { parseAddress } from '#lib/addresses.ts';
 	import { formatShort, formatUnits, parseUnits } from '#lib/units.ts';
 	import { elsewhere } from '#lib/value.ts';
 	import { money, valueOf } from '#lib/prices.svelte.ts';
 	import CodeCanvas from '#lib/lumen/CodeCanvas.svelte';
+	import SpeedControl from '#lib/lumen/SpeedControl.svelte';
 	import Json from '#lib/ui/Json.svelte';
 	import CameraScan from '#lib/lumen/CameraScan.svelte';
 	import { onDestroy } from 'svelte';
@@ -31,6 +32,9 @@
 
 	type Step = 'form' | 'review' | 'request' | 'reply' | 'done';
 	let step = $state<Step>('form');
+	// the request on screen: its speed, and whether its JSON is shown instead of the code
+	let playAt = $state(codeSpeed());
+	let reading = $state(false);
 	let to = $state('');
 	let amountText = $state('');
 	let max = $state(false);
@@ -51,6 +55,8 @@
 	let problem = $state('');
 	let busy = $state(false);
 	let prepared = $state<Prepared | null>(null);
+	// the request as the code carries it: one value, so the code plays on while the page redraws
+	const request = $derived(prepared ? encode(prepared.request) : new Uint8Array());
 	// the phone's reply, kept until every transaction in it is sent
 	let signed = $state.raw<Signed | null>(null);
 	let results = $state<Broadcast[]>([]);
@@ -364,18 +370,30 @@
 			</div>
 		</div>
 	{:else if step === 'request' && prepared}
-		<p class="dim">
-			{t.send.requestBefore}<b>{t.send.scanRequest}</b>{t.send.requestAfter}
-		</p>
-		<CodeCanvas data={encode(prepared.request)} name="airkeys-sign.json" />
-		<div class="row">
-			<button onclick={() => (step = 'review')}>{t.send.back}</button>
-			<button class="primary grow" onclick={() => (step = 'reply')}>{t.send.scanReply}</button>
+		<!-- the whole window: a line above the code, a row of controls below, nothing over it -->
+		<div class="showing">
+			<p class="lead">
+				{t.send.requestBefore}<b>{t.send.scanRequest}</b>{t.send.requestAfter}
+				<button class="link" onclick={() => (reading = !reading)}
+					>{reading ? t.code.showCode : t.send.codeSays}</button
+				>
+			</p>
+			<div class="area">
+				{#if reading}
+					<div class="json"><Json value={prepared.request} /></div>
+				{:else}
+					<CodeCanvas data={request} name="airkeys-sign.json" speed={playAt} />
+				{/if}
+			</div>
+			<div class="bar">
+				<SpeedControl bind:speed={playAt} />
+				<button onclick={() => (step = 'review')} aria-label={t.send.back}
+					><span class="wide">{t.send.back}</span><span class="short" aria-hidden="true">←</span
+					></button
+				>
+				<button class="primary" onclick={() => (step = 'reply')}>{t.send.scanReply}</button>
+			</div>
 		</div>
-		<details class="small">
-			<summary>{t.send.codeSays}</summary>
-			<Json value={prepared.request} />
-		</details>
 	{:else if step === 'reply'}
 		<p class="dim">{t.send.replyLead}</p>
 		<CameraScan onmessage={replied} />
@@ -407,6 +425,79 @@
 </div>
 
 <style>
+	/* the request's code takes the window: over the page's header too, so nothing covers it */
+	.showing {
+		position: fixed;
+		inset: 0;
+		z-index: 10;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg);
+	}
+	.lead {
+		margin: 0;
+		padding: 8px 16px;
+		font-size: 14px;
+		line-height: 20px;
+		color: var(--dim);
+		text-align: center;
+	}
+	.lead .link {
+		padding: 0 0 0 6px;
+		border: 0;
+		background: none;
+		color: var(--lamp);
+		font: inherit;
+		font-weight: 600;
+	}
+	.area {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+	}
+	.json {
+		position: absolute;
+		inset: 0;
+		overflow: auto;
+		padding: 16px;
+	}
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+	}
+	.bar button {
+		padding: 10px 14px;
+		white-space: nowrap;
+	}
+	.bar .short {
+		display: none;
+	}
+	/* a phone: the speeds and the buttons still on one row */
+	@media (max-width: 520px) {
+		.lead {
+			font-size: 13px;
+			line-height: 18px;
+		}
+		.bar {
+			flex-wrap: nowrap;
+			gap: 6px;
+			padding-inline: 8px;
+		}
+		.bar button {
+			padding: 9px 10px;
+			font-size: 14px;
+		}
+		.bar .wide {
+			display: none;
+		}
+		.bar .short {
+			display: inline;
+		}
+	}
 	.narrow {
 		max-width: 620px;
 	}

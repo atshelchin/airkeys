@@ -45,8 +45,8 @@ impl Operation for Request {
 /// Camera-code work for the Rust runtime: Lumen Code out and in, QR codes in.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CodeOp {
-    /// Play `data` as an animated code, as file `name`.
-    Show { name: String, data: Vec<u8> },
+    /// Play `data` as an animated code, as file `name`, at `speed`.
+    Show { name: String, data: Vec<u8>, speed: crate::view::Speed },
     /// Stop showing the code.
     Hide,
     /// Read a Lumen Code transfer from camera frames (a sign request).
@@ -131,6 +131,9 @@ pub enum Action {
     NicknameInput { again: bool, text: String },
     /// Leave a code screen or a refusal.
     Done,
+    /// A speed chosen on a code screen: the code plays at it from the next frame, as a new
+    /// transfer, and so does every code after it until the app is closed.
+    Speed { speed: crate::view::Speed },
     /// The one-time message was seen.
     DismissToast,
     /// The system language, at start and whenever it changes: the current screen is drawn
@@ -165,6 +168,7 @@ impl std::fmt::Debug for Action {
             Action::Reject => "Reject",
             Action::NicknameInput { .. } => "NicknameInput",
             Action::Done => "Done",
+            Action::Speed { .. } => "Speed",
             Action::DismissToast => "DismissToast",
             Action::Language { .. } => "Language",
         })

@@ -204,20 +204,89 @@ and on airkeys.app, so the first install can be checked; Android enforces it for
 by commit in both Rust and JavaScript). Messages are compact JSON that any Lumen Code reader can
 read, so anyone can check that a code from the phone holds no key.
 
-Bigger cells in the camera's image read faster and from farther away, so codes fill the screen.
-On a phone a code runs edge to edge from the title to the button, taller than wide (Lumen codes
-take any shape up to 2.4 : 1), carrying about twice what a square code of the same width in
-cells does. The cells (4 colours, 22 % parity) are sized for a laptop webcam across a desk. A
-code is 44, 52 or 60 cells across, the first with which a reader catching every frame has the
-message within four frames (counted by playing the sender's own schedule into a receiver). A
-simulated 720p webcam (blur, sensor noise) read codes 44 and 52 across at 200–260 px wide in its
-image; 72 and 84 across needed 340 px. A signed reply takes 44 across and two to four frames;
-a page of 100 accounts (8.8 KB compressed), 60 across and about ten frames (a second).
+A code plays at one of three speeds, chosen beside it on either side and kept (on the phone
+until the app is closed, in the web app in this browser). All are plain Lumen Code v1 in four
+colours with 16 % parity at the Lumen Code reference sender's low density (about one cell per
+0.75 mm across the short side, held to 52–150 cells, × 0.72), so every reader reads them; they
+differ in frame rate only:
 
-The web app shows a request as large as the window allows: a square of up to 796 px on a
-computer (what a phone held upright frames best), or the whole screen in a phone's browser. A
-phone's camera close to a screen reads smaller cells than a webcam, so the web app picks the
-largest cells, 52 to 84 across, that the phone reads within two frames.
+| Speed | Frames a second, at most | |
+|---|---|---|
+| Slow | 12 | easiest to read: for a camera that misses frames |
+| Fast (default) | 20 | |
+| Ultra | 30 | needs a camera that films at least twice as fast |
+
+Every speed has the same cells because the reference's medium and high densities (× 1 and × 1.3,
+which Fast and Ultra had at first) gave a laptop's code cells that neither the Lumen Code app nor
+Airkeys read on a Redmi K40 held upright: a code any receiver reads matters more than more data a
+frame.
+
+The rate is the screen's refresh rate divided by a whole number, the largest not above the
+speed's (Fast: 20 at 60 or 120 Hz, 18 at 90 or 144 Hz), so every frame stays up as long, and
+frames flip on the refresh nearest their time.
+
+A code fills its area in the area's shape (Lumen codes take any shape up to 2.4 : 1). On a phone
+it runs edge to edge from the title to the row of speeds and buttons; in the web app it takes the
+whole window but a line of text above and that row below. The web app always plays the full
+density, as the reference sender does, while the phone keeps larger cells for a short message,
+because a phone's camera reads small cells close to a computer's screen and a laptop's webcam
+films the phone from across a desk. The phone takes 44, 52 or 60 across, the first with which a
+reader catching every frame has the message within four frames (counted by playing the sender's
+own schedule into a receiver); a simulated 720p webcam (blur, sensor noise) read codes 44 and 52
+across at 200–260 px wide in its image, while 72 and 84 across needed 340 px. Only a larger
+message takes the full density there: a signed reply takes 44 across and two or three frames; a
+page of 100 accounts (8.8 KB compressed), on a 1080 × 2400 phone, 65 across.
+
+### Reading a code on the phone
+The phone reads codes as the Lumen Code app does (its Android camera and receiving loop). A
+laptop's code is 234 × 112 cells on a 1440 × 800 window at every speed; held upright, the phone
+puts its width on the camera picture's short side, and a Redmi K40 reads most codewords from
+about 6 camera pixels a cell (its colour is weak: Lumen Code measured next to nothing at 5.4 in
+Chrome). So:
+
+- **Frame size.** The largest the camera gives in Y′CbCr at 30 frames a second, from 4:3 to
+  16:9 and up to about nine megapixels, the longest short side first (`Camera.kt`). The K40's main
+  camera offers 4000×2250, 3840×2160, 1920×1440 and 1920×1080 at 30 (4000×3000 only at 15)
+  and takes 4000×2250 (it holds 30 frames a second there, measured); the preview takes the
+  same shape, so the outline lies on the code.
+
+  | Camera pixels a cell for 234 × 112, upright / on its side | the code across the whole width | across 70 % |
+  |---|---|---|
+  | 1280×960 (before) | 4.0 / 5.4 | 2.8 / 3.8 |
+  | 1920×1440 | 6.1 / 8.1 | 4.2 / 5.6 |
+  | 4000×2250 (K40) | 9.5 / 16.8 | 6.6 / 11.8 |
+
+  1920×1440 would cost less, but gives 6 pixels a cell only with the code exactly across the
+  picture; 4000×2250 keeps 6 down to two thirds of it. Its frames are scaled down to 6 pixels
+  a cell before they are scanned (below), so the larger frame costs the camera more, and the
+  scanner little.
+- **Cost.** Frames are read where the camera keeps them (their buffers' addresses), never
+  copied. Only the code's region is scanned, scaled to 6 pixels a cell when its cells are
+  larger; searching reads the frame scaled to about 1100 pixels on its short side (every third
+  search half as large again); a frame already read costs a header read, a frame read whole
+  twice only its missing codewords (`core/app/src/reading.rs`). On an M-series Mac a tracked
+  4000×2250 frame costs 4–7 ms, a search 10–47 ms; on the K40, searches took 16 ms on average
+  (27 at most) and the camera's 30 frames a second all arrived.
+- **Exposure.** Facing a screen, automatic exposure lasts a whole frame (about 30 ms on a
+  K40), blending two of the sender's frames. Once a code is located three times within a
+  second, the core holds the exposure at a sixteenth of the sender's frame (2 ms at Fast;
+  2.5 ms until its rate is known) and raises the sensitivity to keep the code's brightest just
+  under clipping, and holds the focus on the code; three seconds after the code leaves (a
+  second, for the focus) the camera has its own back. A camera without manual exposure, or
+  that does not take it, keeps its own, half a stop under while a code is in view
+  (`core/app/src/camera.rs`). A K40 takes a held exposure within a second and keeps it (0.5,
+  1 and 2 ms at ISO 800 to 6400, for half a minute, at 30 frames a second); it reports the
+  new settings some frames after they are asked for, so what it reports is held against what
+  was asked only ten frames after a change, and only a second of mismatch counts as a refusal.
+- **Frame rate.** Steady at 30 where the camera has a fixed range; 60 while the sender plays
+  16 frames a second or more, where the camera offers it at that size (the K40 does not).
+- **Tips.** When a code is located but reads badly, the scan screen says what helps. Cells
+  under 6 pixels: move closer (unless the code fills the picture) or turn the phone (a wide
+  code in a tall picture); every speed has the same cells, so not a slower one. Cells large
+  enough: a slower speed (Fast for Ultra, Slow for Fast) when the frames arriving whole, the
+  share seen times the share of their codewords decoded times the sender's rate, are under
+  nine tenths of the slower rate, as the Lumen Code receiver advises; or when nothing decodes
+  and no frame number can be read (blended captures).
 
 ### The web app
 A static site with no backend ([README](../app-web/airkeys.app/README.md)). It reads chains
@@ -296,6 +365,7 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | The air gap on real phones | Redmi K40: MIUI's half-on Bluetooth (the API alone said off) and Wi-Fi scanning detected; every row off with Airplane mode, Bluetooth and Location off. Samsung Galaxy S22 (Android 15): Wi-Fi, Bluetooth, mobile data and a network each shown as on; every row off with Airplane mode, Wi-Fi and Bluetooth off |
 | App flows | The real FFI object through import (fixing a word mid-phrase), SeedQR/CompactSeedQR images, passphrases, radios and "still active", the account range, connect (one and all 100, read back from the code), review and signing (`core/app/tests/flows.rs`) |
 | Codes on screen are readable | Full-screen code screenshots on the Android emulator decode to exactly the JSON shown: a page of 100 accounts (17 KB) from 11 screenshots, the signed reply from 2 |
+| Reading a laptop's code | Simulated only (`core/app/tests/support/camera.rs`: a real sender frame placed with perspective in a camera-size picture, blur, noise, a K40's weak colour, a rolling shutter, two frames blended): the code reads upright at 4000×2250 across two thirds of the picture; at 1280×960 across 60 % it does not and the tip says closer or turn; Ultra blended by a 30 ms exposure brings the slower-speed tip (`a_laptops_code_reads_upright_at_the_new_camera_size`, `cells_too_small_to_read_bring_a_tip`, `frames_lost_bring_a_slower_speed_tip`); `examples/camera_sim.rs` prints every size, speed and way of holding. Not yet on a phone |
 | Code sizes | A simulated 720p webcam (blur, sensor noise) and the real scanner, codes 200–420 px wide in its image: which grids read, in how many frames (`core/app/examples/capacity.rs` counts frames for real messages); `core/app/tests/flows.rs` checks the code's shape for an area |
 | The account wheel | Android emulator: a slow drag and a fling settle on the number in the band, the addresses follow, the vibration log shows one tick per number |
 | The web app's Bitcoin client | Against Bitcoin Core regtest behind an Esplora shim: balances, exposure, fee as shown, change to a fresh account, send-all, four refusals, and the phone refusing a forged input (`scripts/chains/bitcoin.ts`) |

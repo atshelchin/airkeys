@@ -26,7 +26,7 @@ zeroize = "1.8"
 crux_core = "0.20"
 uniffi = "0.32"
 # Lumen Code v1, the screen-to-camera transfer. Zero dependencies. Pinned to a commit.
-lumen-code = { git = "https://github.com/atshelchin/lumen-code", rev = "4bc5f2bb1555cd40a10fb7da4ea9c8db018849c8" }
+lumen-code = { git = "https://github.com/atshelchin/lumen-code", rev = "1547296d3bfd0d5475f40b2bcbe96f802416e45f" }
 
 [profile.release]
 opt-level = 3

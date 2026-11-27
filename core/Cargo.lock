@@ -957,8 +957,8 @@ dependencies = [
 
 [[package]]
 name = "lumen-code"
-version = "0.1.0"
-source = "git+https://github.com/atshelchin/lumen-code?rev=4bc5f2bb1555cd40a10fb7da4ea9c8db018849c8#4bc5f2bb1555cd40a10fb7da4ea9c8db018849c8"
+version = "1.0.0"
+source = "git+https://github.com/atshelchin/lumen-code?rev=1547296d3bfd0d5475f40b2bcbe96f802416e45f#1547296d3bfd0d5475f40b2bcbe96f802416e45f"
 
 [[package]]
 name = "memchr"

@@ -60,8 +60,9 @@ pub enum Screen {
     /// Choosing what to show the web app: which networks, and account `index` or all of them.
     Connect { index: u32, choices: Vec<NetworkChoice>, scopes: Vec<ScopeChoice> },
     /// An animated code on screen (Lumen Code). `json` is exactly what it carries; `message`
-    /// is the same JSON laid out to read.
-    Code { title: String, caption: String, json: String, message: Vec<JsonLine> },
+    /// is the same JSON laid out to read. `speeds`: the three speeds to choose from
+    /// (`Action::Speed`), the current one selected.
+    Code { title: String, caption: String, json: String, message: Vec<JsonLine>, speeds: Vec<SpeedChoice> },
     /// The camera, reading a request (Lumen Code) or a recovery phrase (QR code). Over the
     /// picture: framing guides while `state` is `Searching`, else the code's `outline`; under
     /// it, `status` and (a request) the progress bar.
@@ -73,6 +74,9 @@ pub enum Screen {
         status: String,
         /// Where the code is in the camera picture, while it is in view.
         outline: Option<CodeOutline>,
+        /// What to do when the code is in view but its cells are too small for the camera to
+        /// read ("Move closer, or turn the phone on its side"); none while it reads.
+        tip: Option<String>,
         /// How far a request has been read: from the start (0 %) for a request, never for a QR
         /// code, which arrives whole.
         progress: Option<ScanProgress>,
@@ -85,6 +89,31 @@ pub enum Screen {
     Passkey { passkey: PasskeyView },
     /// A request the phone will not sign, and why.
     Refused { title: String, message: String },
+}
+
+/// How fast a code plays, as the person chooses it on a code screen (`Action::Speed`): kept
+/// until the app is closed, Fast until then. Every speed is plain Lumen Code v1 with the same
+/// cells; they differ in frame rate only (`plan`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum Speed {
+    /// Up to 12 frames a second: the easiest to read, for a camera that misses frames.
+    Slow,
+    /// Up to 20 frames a second.
+    #[default]
+    Fast,
+    /// Up to 30 frames a second: for a camera that films at least twice as fast.
+    Ultra,
+}
+
+/// A speed on the code screen.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SpeedChoice {
+    pub speed: Speed,
+    /// "Slow", "Fast", "Ultra"
+    pub label: String,
+    /// A few words on what it is for: "Easiest to read".
+    pub detail: String,
+    pub selected: bool,
 }
 
 /// A row of the offline check.

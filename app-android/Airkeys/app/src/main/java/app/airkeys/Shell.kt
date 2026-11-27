@@ -9,7 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.airkeys.core.Action
 import app.airkeys.core.AirkeysCore
-import app.airkeys.core.CameraFrame
+import app.airkeys.core.CameraAbilities
+import app.airkeys.core.CameraControl
+import app.airkeys.core.CameraPlanes
+import app.airkeys.core.CodeArea
 import app.airkeys.core.Haptic
 import app.airkeys.core.Request
 import app.airkeys.core.Update
@@ -32,7 +35,7 @@ object Airkeys {
  * and holds the newest view for Compose. Which screen, what it says and what may be signed
  * are the core's decisions. Nothing is stored: the phrase lives in the core's memory.
  */
-class Shell(private val activity: MainActivity) {
+class Shell(private val activity: MainActivity) : CameraLink {
     private val core = Airkeys.core
 
     var view: ViewModel by mutableStateOf(core.view())
@@ -51,36 +54,52 @@ class Shell(private val activity: MainActivity) {
         return view
     }
 
-    fun codeFrame(width: Int, height: Int) = core.codeFrame(width.toUInt(), height.toUInt())
+    /** The next frame of the code on screen, from any thread (the code's builder). */
+    fun codeFrame(area: CodeArea) = core.codeFrame(area)
 
     /** A message that arrived without the camera (test hook, debug builds). */
     fun deliver(message: ByteArray) {
         apply(core.deliver(message))
     }
 
-    private var frames = 0
-    private var scanNanos = 0L
     private var statsAt = 0L
 
-    /** A camera frame, on the camera thread. */
-    fun frame(frame: CameraFrame) {
-        val t0 = System.nanoTime()
-        val update = core.scan(frame)
-        if (BuildConfig.TEST_HOOKS) stats(frame, System.nanoTime() - t0)
+    /** A camera frame, on the camera thread, read by the core where it lies. */
+    override fun frame(planes: CameraPlanes) {
+        val update = core.scanPlanes(planes)
+        if (BuildConfig.TEST_HOOKS) stats()
         update ?: return
         activity.runOnUiThread { apply(update) }
     }
 
-    /** Debug builds: once a second, how many frames reached the core and what a scan costs. */
-    private fun stats(frame: CameraFrame, nanos: Long) {
-        frames++
-        scanNanos += nanos
+    override fun cameraOpened(abilities: CameraAbilities) = core.cameraOpened(abilities)
+
+    override fun cameraControl(): CameraControl = core.cameraControl()
+
+    override fun cameraEvents(): List<String> = core.cameraEvents()
+
+    /**
+     * Debug builds: once a second while a code is read, one line of numbers (`adb logcat -s
+     * airkeys-scan`), never anything of what is read. px/cell is the camera pixels a cell;
+     * cw the codewords decoded of those in the frames first seen in the last second.
+     */
+    private fun stats() {
         val now = System.nanoTime()
         if (now - statsAt < 1_000_000_000L) return
-        if (statsAt != 0L) Log.d("airkeys-scan", "$frames frames/s at ${frame.width}x${frame.height}, ${scanNanos / frames / 1000} µs per scan (copy + pack + scan)")
         statsAt = now
-        frames = 0
-        scanNanos = 0
+        val r = core.scanReport() ?: return
+        val grid = if (r.gridX > 0u) "${r.gridX}x${r.gridY}" else "-"
+        val cw = if (r.codewordsTotal > 0u) "${r.codewordsOk}/${r.codewordsTotal} (${r.codewordsOk.toLong() * 100 / r.codewordsTotal.toLong()}%)" else "-"
+        // no format pattern: a value with a % in it (the share above, a tip) cannot break the line
+        fun d(v: Float, places: Int = 1) = java.math.BigDecimal(v.toDouble()).setScale(places, java.math.RoundingMode.HALF_UP).toPlainString()
+        val held = if (r.exposureHeld) "held req ${r.exposureReqNs.toLong() / 1000} us iso ${r.isoReq}" else "auto"
+        val tip = if (r.tip.isNotEmpty()) " | tip: ${r.tip}" else ""
+        Log.d(
+            ScanCamera.TAG,
+            "frame ${r.frameWidth}x${r.frameHeight} cam ${d(r.cameraFps)} fps dropped ${r.dropped} | got exp ${r.exposureNs.toLong() / 1000} us iso ${r.iso} $held | " +
+                "located ${r.located}/${r.scans} grid $grid px/cell ${d(r.cellPx)} sender ${d(r.senderFps)} fps seen ${(r.captured * 100).toInt()}% | cw $cw | " +
+                "scan ${d(r.scanMsMean)}/${d(r.scanMsMax)} ms on ${r.scannedWidth}x${r.scannedHeight} x${d(r.scannedScale, 2)} | ${r.received}/${r.needed}$tip",
+        )
     }
 
     private fun apply(update: Update) {

@@ -20,7 +20,11 @@ app/       airkeys-app (lib `airkeys`): the Crux app + the runtime the shells ca
   app        events → phases → view model; platform requests derived from the phase
   view, ops  what crosses the FFI: screens, actions, requests
   runtime    AirkeysCore: dispatch / scan camera frames / code frames to show (Lumen Code, QR)
+  plan       a code's grid for an area, and its frame rate at each speed (Slow, Fast, Ultra)
   sight      where the code is in the camera picture: the outline the scan screen draws
+  picture    camera frames read where they lie: the region with the code, scaled
+  reading    a Lumen Code transfer from frames: region, scale, skipped codewords, the tip
+  camera     what the camera should do while a code is read: exposure, focus, frame rate
 bindgen/   the uniffi-bindgen binary (Kotlin)
 e2e/       signing and recovery checked against real chain software (Node)
 scripts/   build-android.sh
@@ -44,13 +48,15 @@ AIRKEYS_PHRASE="…" cargo run --release -p airkeys-wallet --example sign < requ
 AIRKEYS_PHRASE="…" cargo run --release -p airkeys-wallet --example sign -- accounts evm 0 1 2
 
 cargo run --release -p airkeys-wallet --example bench        # keys, review, signing
-cargo run --release -p airkeys-app --example scan_bench      # camera-frame decoding
+cargo run --release -p airkeys-app --example scan_bench      # camera-frame decoding, old and new frame sizes
+cargo run --release -p airkeys-app --example camera_sim      # a simulated phone camera filming a laptop's code
+cargo run --release -p airkeys-app --example code_bench      # code frames to show, per speed
 # the web app's test vectors (CI checks they match the core)
 cargo run -q --release -p airkeys-wallet --example vectors > ../app-web/airkeys.app/src/lib/vectors.json
 ```
 
 Other `app` examples: `phone` (the app without a phone; films its code for a fake webcam),
-`render_code` / `read_screens` (codes to PNG and back), `capacity` (bytes per code frame).
+`render_code` / `read_screens` (codes to PNG and back), `capacity` (bytes per code frame, each speed's grid and rate).
 
 ## End-to-end checks (`e2e/`)
 

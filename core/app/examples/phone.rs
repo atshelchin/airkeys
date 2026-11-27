@@ -12,14 +12,15 @@
 //!
 //! Test phrases only: never one that holds funds.
 use airkeys::ops::{Action, RadioState};
-use airkeys::runtime::{AirkeysCore, CodeFrame};
+use airkeys::runtime::{AirkeysCore, CodeArea, CodeFrame};
 use airkeys::view::Screen;
 use std::io::Write;
 
 const W: usize = 1280;
 const H: usize = 720;
-/// The code's area on a 1080×2400 phone, from the title to the buttons.
-const AREA: (u32, u32) = (1080, 1800);
+/// The code's area on a 1080×2400 phone of 400 dpi at 60 Hz, from the title to the buttons.
+const AREA: CodeArea =
+    CodeArea { width: 1080, height: 1800, scale: 2.75, mm_per_px: 25.4 / 400.0, refresh_hz: 60.0 };
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -81,16 +82,21 @@ fn main() {
     };
     println!("{json}");
 
-    // the phone's screen filmed at 30 fps while its code plays at 10: three captures per frame
+    // the phone's screen filmed at 30 fps for 3 s while its code plays (Fast: 20 fps), each
+    // capture showing the frame on screen at its time
     let mut f = std::fs::File::create(out).unwrap();
     writeln!(f, "YUV4MPEG2 W{W} H{H} F30:1 Ip A1:1 C420jpeg").unwrap();
-    for _ in 0..30 {
-        let frame = core.code_frame(AREA.0, AREA.1).expect("a code is shown");
-        let yuv = film(&frame);
-        for _ in 0..3 {
-            f.write_all(b"FRAME\n").unwrap();
-            f.write_all(&yuv).unwrap();
+    let mut frame = core.code_frame(AREA).expect("a code is shown");
+    let (mut yuv, mut shown) = (film(&frame), 0);
+    for capture in 0..90 {
+        let due = (capture as f32 / 30.0 * frame.fps) as usize;
+        while shown < due {
+            frame = core.code_frame(AREA).expect("a code is shown");
+            yuv = film(&frame);
+            shown += 1;
         }
+        f.write_all(b"FRAME\n").unwrap();
+        f.write_all(&yuv).unwrap();
     }
 }
 

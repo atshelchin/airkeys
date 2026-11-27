@@ -278,6 +278,16 @@ export const zh: Dict = {
 		found: '找到动态码，请保持不动。',
 		hold: '把手机上的动态码对准摄像头。'
 	},
+	code: {
+		speed: '速度',
+		slow: '慢',
+		fast: '快',
+		ultra: '超快',
+		slowNote: '最容易读取',
+		fastNote: '适合大多数摄像头',
+		ultraNote: '需要高速摄像头',
+		showCode: '显示动态码'
+	},
 	ui: {
 		codeLabel: '给 Airkeys 手机扫描的动态码',
 		qrLabel: '地址二维码'
