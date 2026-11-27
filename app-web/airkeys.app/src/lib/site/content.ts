@@ -117,7 +117,7 @@ export const en: Content = {
 	meta: {
 		title: 'Airkeys: a cold wallet that shares addresses only',
 		description:
-			'Airkeys turns a spare offline Android phone into a cold wallet for Bitcoin, Ethereum and EVM chains. Your computer gets addresses; an account’s public key reaches it only when that account spends. Open source.'
+			'Airkeys turns a spare offline Android phone into a cold wallet for Bitcoin, Ethereum and EVM chains. Your computer gets addresses; an account’s public key reaches it only when that account spends or signs. Open source.'
 	},
 	nav: {
 		how: 'How it works',
@@ -130,7 +130,7 @@ export const en: Content = {
 	hero: {
 		eyebrow: 'Open source · Offline Android phone · Bitcoin & EVM',
 		title: 'Your public keys stay hidden until you spend.',
-		lead: 'A spare offline phone holds your recovery phrase in memory only, derives the private keys from it and signs. Your computer gets addresses; an account’s public key reaches it only in a transaction that account signed.',
+		lead: 'A spare offline phone holds your recovery phrase in memory only, derives the private keys from it and signs. Your computer gets addresses; an account’s public key reaches it only in a transaction or signature that account made.',
 		primary: 'Download for Android',
 		secondary: 'How it works',
 		note: released
@@ -213,8 +213,8 @@ export const en: Content = {
 				text: 'For Bitcoin and EVM accounts, the phone builds every transaction from the request’s fields and shows each recipient, amount and fee before you hold to sign.'
 			},
 			{
-				title: 'Transfers only',
-				text: 'Bitcoin and EVM accounts sign Bitcoin spends, and native-coin or ERC-20 transfers. No messages, approvals or contract calls. Passkey mode is apart: as a security key for a SignThis page, the phone signs a hash it cannot read, with keys of their own.',
+				title: 'Transactions built by the phone',
+				text: 'Bitcoin and EVM accounts sign only transactions the phone builds: Bitcoin spends, and native-coin or ERC-20 transfers. Never calldata, a raw transaction or a bare hash. Apart, and said so on the phone: an EVM account signs a Safe transaction, typed data or a message blind, to be read with Elume from the same code; and passkey mode signs for a SignThis page, with keys of its own.',
 				passkey: 'Passkey mode'
 			},
 			{
@@ -235,8 +235,8 @@ export const en: Content = {
 		rows: [
 			[
 				'Your computer, or the web companion',
-				'See your addresses and balances. Ask the phone for a transfer.',
-				'Sign. Keep a recipient, amount or fee off the phone’s review. Learn the public key of an account that never spent.'
+				'See your addresses and balances. Ask the phone for a transfer, or for a signature it cannot read, which the phone marks as such.',
+				'Sign. Keep a recipient, amount or fee off the phone’s review. Learn the public key of an account that never spent or signed.'
 			],
 			[
 				'Your phone, with the wallet closed',
@@ -245,13 +245,13 @@ export const en: Content = {
 			],
 			[
 				'Your phone, with the wallet open',
-				'Sign any transfer, as you can: there is no PIN, and the wallet stays open in the background until you close it.',
+				'Sign anything, as you can: there is no PIN, and the wallet stays open in the background until you close it.',
 				''
 			],
 			[
 				'A quantum computer that breaks secp256k1',
-				'Work out the private key of an account that has spent: its public key is on chain, and in the mempool while the spend waits.',
-				'Work out the private key of an account that never spent: only a hash of its public key is known.'
+				'Work out the private key of an account that has spent or signed: its public key can be read from what it signed, on chain and in the mempool.',
+				'Work out the private key of an account that never spent or signed: only a hash of its public key is known.'
 			],
 			['Control of your phone’s system, or malware on it', 'Read the phrase as you type it.', ''],
 			[
@@ -270,7 +270,7 @@ export const en: Content = {
 	},
 	web: {
 		title: 'The web companion',
-		lead: 'A static site that reads balances, prepares transfers and broadcasts what the phone signed. It never sees your phrase and cannot sign.',
+		lead: 'A static site that reads balances, prepares transfers, takes a Safe transaction or a message for the phone to sign, and broadcasts what the phone signed. It never sees your phrase and cannot sign.',
 		points: [
 			'The endpoints you choose; the default public nodes see your addresses together',
 			'No analytics or account, here or in the extension',
@@ -332,8 +332,12 @@ export const en: Content = {
 		items: [
 			{
 				q: 'What exactly does the phone sign?',
-				a: 'With its Bitcoin and EVM accounts: Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. A request for anything else is refused: messages, approvals, contract calls. In passkey mode it is a security key for a SignThis page: it signs a hash it cannot read, with keys no account uses, and that page shows what is signed.',
+				a: 'Transactions it builds itself: Bitcoin spends from its own accounts, and native-coin or ERC-20 transfers on EVM chains. Any other transaction is refused: approvals, contract calls, raw transactions. Apart, an EVM account signs typed data or a message, such as a Safe transaction it approves as an owner: blind, as the phone says, with 8 digits to compare with Elume, which reads the same code. In passkey mode it is a security key for a SignThis page: it signs a hash it cannot read, with keys no account uses, and that page shows what is signed.',
 				passkey: 'Passkey mode'
+			},
+			{
+				q: 'Can an Airkeys account own a Safe?',
+				a: 'Yes, as one owner of a multisig. The phone signs the Safe transaction blind: it shows the Safe, the recipient, the amount and whether it is a delegatecall, and 8 digits that Elume shows for the same code. Keep that account empty: a signature reveals its public key, as a transfer does.'
 			},
 			{
 				q: 'Who sees my addresses?',
@@ -384,7 +388,7 @@ export const zh: Content = {
 	meta: {
 		title: 'Airkeys：只分享地址的冷钱包',
 		description:
-			'Airkeys 把一台断网的闲置 Android 手机变成冷钱包，支持比特币、以太坊和 EVM 链。电脑拿到的只有地址；账户的公钥只在它转出时才交给电脑。开源。'
+			'Airkeys 把一台断网的闲置 Android 手机变成冷钱包，支持比特币、以太坊和 EVM 链。电脑拿到的只有地址；账户的公钥只在它转出或签名时才交给电脑。开源。'
 	},
 	nav: {
 		how: '原理',
@@ -398,7 +402,7 @@ export const zh: Content = {
 		eyebrow: '开源 · 离线 Android 手机 · 比特币与 EVM',
 		// a line may break only after the comma (h1 keeps CJK words whole)
 		title: '在你转出之前，\u200b公钥不会暴露。',
-		lead: '一台断网的闲置手机只在内存中保存助记词，由它派生私钥并在本机签名。电脑拿到的只有地址；账户的公钥只会随这个账户签好的交易交给电脑。',
+		lead: '一台断网的闲置手机只在内存中保存助记词，由它派生私钥并在本机签名。电脑拿到的只有地址；账户的公钥只会随这个账户签好的交易或签名交给电脑。',
 		primary: '下载 Android 版',
 		secondary: '原理',
 		note: released
@@ -481,8 +485,8 @@ export const zh: Content = {
 				text: '对比特币和 EVM 账户，手机根据请求的字段自己构造每笔交易，签名前显示每个收款方、金额和手续费，按住才签。'
 			},
 			{
-				title: '只签转账',
-				text: '比特币和 EVM 账户只签比特币花费，以及原生币或 ERC-20 转账。不签消息、授权或合约调用。通行密钥模式另当别论：手机作为 SignThis 页面的安全密钥，用独立的密钥签名它读不懂的哈希。',
+				title: '交易由手机组装',
+				text: '比特币和 EVM 账户只签手机自己组装的交易：比特币花费，以及原生币或 ERC-20 转账。从不签调用数据、原始交易或裸哈希。另当别论、手机上也明说的：EVM 账户盲签 Safe 交易、类型化数据或消息，用 Elume 读同一个动态码来看懂；以及通行密钥模式，用独立的密钥为 SignThis 页面签名。',
 				passkey: '通行密钥模式'
 			},
 			{
@@ -503,19 +507,19 @@ export const zh: Content = {
 		rows: [
 			[
 				'你的电脑或网页助手',
-				'看到你的地址和余额；向手机发起转账请求。',
-				'签名；让收款方、金额或手续费不出现在手机的核对页上；得知从未转出过的账户的公钥。'
+				'看到你的地址和余额；向手机发起转账请求，或请求一个手机读不懂的签名（手机会注明）。',
+				'签名；让收款方、金额或手续费不出现在手机的核对页上；得知从未转出或签名过的账户的公钥。'
 			],
 			['你的手机，钱包已关闭', '', '在 Airkeys 的数据里找到助记词或密钥：它什么都不存。'],
 			[
 				'你的手机，钱包开着',
-				'像你一样签任何转账：没有 PIN，钱包在后台也保持打开，直到你关闭它。',
+				'像你一样签任何东西：没有 PIN，钱包在后台也保持打开，直到你关闭它。',
 				''
 			],
 			[
 				'能破解 secp256k1 的量子计算机',
-				'算出转出过的账户的私钥：它的公钥已经上链，交易等待确认时也在交易池里可见。',
-				'算出从未转出过的账户的私钥：外界只知道它公钥的哈希。'
+				'算出转出或签名过的账户的私钥：从它签过的东西里就能读出公钥，链上和交易池里都有。',
+				'算出从未转出或签名过的账户的私钥：外界只知道它公钥的哈希。'
 			],
 			['手机系统的控制权，或手机上的恶意软件', '在你输入时读到助记词。', ''],
 			['你的助记词', '一切，在任何钱包里。Airkeys 不生成也不保存它，保管好它是你的事。', '']
@@ -530,7 +534,7 @@ export const zh: Content = {
 	},
 	web: {
 		title: '网页助手',
-		lead: '一个静态网站：查询余额、准备转账，并广播手机签好的交易。它从不接触助记词，也无法签名。',
+		lead: '一个静态网站：查询余额、准备转账，接收要交给手机签名的 Safe 交易或消息，并广播手机签好的交易。它从不接触助记词，也无法签名。',
 		points: [
 			'节点由你选择；默认的公共节点能看出你的地址属于同一个钱包',
 			'没有统计代码，也不需要账号，浏览器扩展也一样',
@@ -592,8 +596,12 @@ export const zh: Content = {
 		items: [
 			{
 				q: '手机到底签什么？',
-				a: '用比特币和 EVM 账户时：从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他请求一律拒绝：消息、授权、合约调用。在通行密钥模式下，它是 SignThis 页面的安全密钥：用不属于任何账户的密钥签名它读不懂的哈希，所签内容由那个页面显示。',
+				a: '它自己组装的交易：从自己账户发出的比特币花费，以及 EVM 链上的原生币或 ERC-20 转账。其他交易一律拒绝：授权、合约调用、原始交易。另当别论的是：EVM 账户可以签类型化数据或消息，比如以 owner 身份批准一笔 Safe 交易，这是盲签，手机会明说，并给出 8 位数字，与读同一个动态码的 Elume 核对。在通行密钥模式下，它是 SignThis 页面的安全密钥：用不属于任何账户的密钥签名它读不懂的哈希，所签内容由那个页面显示。',
 				passkey: '通行密钥模式'
+			},
+			{
+				q: 'Airkeys 账户能当 Safe 的 owner 吗？',
+				a: '能，作为多签的一个 owner。手机盲签 Safe 交易：它显示 Safe、收款方、金额和是否为委托调用，以及 8 位数字，Elume 读同一个动态码时显示的数字相同。这个账户里别放资产：签名和转账一样会公开它的公钥。'
 			},
 			{
 				q: '谁能看到我的地址？',

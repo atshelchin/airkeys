@@ -6,7 +6,9 @@ The phone holds the keys and never goes online. The web app knows the chains: it
 balances, builds transfer requests and broadcasts signed transactions. They exchange three
 kinds of JSON message over [Lumen Code](https://github.com/atshelchin/lumen-code), the
 screen-to-camera transfer: one device shows an animated code, the other films it. With a
-SignThis signing page, the phone is also a passkey, in two more messages (§9).
+SignThis signing page, the phone is also a passkey, in two more messages (§9). And an EVM
+account signs typed data or a message for a wallet, such as a Safe transaction it approves as
+an owner, in two more (§10).
 
 ```
 phone ── accounts ──► web        addresses only, never a public key
@@ -15,6 +17,9 @@ phone ─── signed ───► web        raw transactions, ready to broadc
 
 phone ◄──── passkey ──────── page   a hash to sign for a site (§9)
 phone ─── passkey-signed ──► page   the passkey's signature
+
+phone ◄──── evm-sign ──────── wallet   typed data or a message, signed blind (§10)
+phone ─── evm-signed ───────► wallet   its digest and the signature
 ```
 
 ## 1 · Why this protocol exists
@@ -29,7 +34,8 @@ than addresses: Ledger's `getAddress` returns the public key, MetaMask asks Trez
 xpub, Keystone syncs xpubs. Airkeys exposes **addresses and nothing else** until you decide
 to spend, and keeps the rest of your funds hidden when you do. The one other key it gives out
 is a passkey's public key, when you create that passkey for a SignThis page (§9.6); it reveals
-nothing about any account.
+nothing about any account. A signature of typed data or a message (§10) reveals the public key
+of the account that makes it, as a spend does.
 
 ## 2 · Rules every message follows
 
@@ -41,7 +47,8 @@ nothing about any account.
    no exponent, no leading zeros: `"1500000"`. Counts and indices (index, nonce, vout,
    gas, chain id) are JSON integers.
 4. Hex is lowercase without a `0x` prefix. EVM data uses a `0x` prefix: addresses, `raw`
-   and `hash`. Addresses use each network's normal text form.
+   and `hash`. Addresses use each network's normal text form. Typed data (§10.3) keeps the
+   spellings `eth_signTypedData_v4` uses, as that section lists them.
 5. Receivers reject unknown fields and wrong types. A message is either valid in full or
    rejected in full. The phone never "repairs" a request.
 6. A message is at most 1 MiB.
@@ -126,8 +133,10 @@ One request spends from one account on one network:
 
 The phone **builds every byte it signs** from these fields. A request cannot carry raw
 transaction bytes, calldata, scripts or instructions, so the phone can sign only transfers.
-What the phone shows is what it signs. (A passkey request, §9, is the one exception: the
-phone signs a hash it cannot read, with a key of its own that no account uses.)
+What the phone shows is what it signs. Two kinds of signing are apart, and the phone says so:
+a passkey request (§9), a hash it cannot read signed with a key of its own that no account
+uses; and typed data or a message (§10), which an EVM account signs without the phone reading
+what it does. Neither is a transaction.
 
 ### 5.1 · Bitcoin
 
@@ -278,8 +287,8 @@ maximum fee.
 any change an old receiver would misunderstand, needs a new version number.
 
 A new message type is not misunderstood: an older receiver refuses it as an unknown type. The
-passkey messages of §9 were added to version 1 that way; every message of §4–§6 is read and
-answered as before.
+passkey messages of §9 and the messages of §10 were added to version 1 that way; every message
+of §4–§6 is read and answered as before.
 
 ## 9 · Passkeys — SignThis page ↔ phone
 
@@ -480,3 +489,170 @@ signature.
 - **A nickname can be guessed.** The credential id and the mark are a hash of the nickname, so
   someone who guesses it can compute both. That gives no access to the key, which needs the
   recovery phrase.
+
+## 10 · Typed data and messages — wallet ↔ phone
+
+Besides the transfers it builds (§5), an EVM account of the phone signs **EIP-712 typed data**
+and **EIP-191 personal messages** for a wallet. This is how an Airkeys account is an owner of a
+Safe multisig: an owner approves a Safe transaction by signing its `SafeTx`.
+
+**This is blind signing.** The phone computes the digest itself, from the data it is given, and
+shows what the data's own fields say; it cannot tell what the signature does (what a Safe
+transaction's `data` calls, what a permit allows, where a login leads). Reading that is left to
+an explainer, [Elume](https://elume.dev), which films the same code and shows the same digits, as
+passkey mode (§9) leaves it to the SignThis page. There is no signing of a bare hash
+(`eth_sign`), and no transaction with calldata: the phone hashes everything it signs here
+itself, and builds every transaction it signs (§5).
+
+The test vectors of this section are
+[`core/wallet/tests/data/evm-sign-vectors.json`](../core/wallet/tests/data/evm-sign-vectors.json):
+sixteen requests (EIP-712's own example, five Safe transactions on two chains, a permit, nested
+structs and arrays, integer spellings at their limits, an empty domain, four messages) with their
+digests, signatures and replies, every byte of each, and seventy-two requests the phone refuses.
+They are Airkeys' own; other implementations, Elume among them, copy them from here.
+
+### 10.1 · `evm-sign` — wallet → phone
+
+```json
+{ "airkeys": 1, "type": "evm-sign", "id": "safeTokenTransfer",
+  "from": { "index": 0, "address": "0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158" },
+  "typedData": {
+    "types": {
+      "EIP712Domain": [ { "name": "chainId", "type": "uint256" }, { "name": "verifyingContract", "type": "address" } ],
+      "SafeTx": [ { "name": "to", "type": "address" }, { "name": "value", "type": "uint256" }, … ] },
+    "primaryType": "SafeTx",
+    "domain": { "chainId": 1, "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64" },
+    "message": { "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", "value": "0", "data": "0xa9059cbb…05f5e100",
+                 "operation": 0, "safeTxGas": "0", "baseGas": "0", "gasPrice": "0", "nonce": 7, … } } }
+
+{ "airkeys": 1, "type": "evm-sign", "id": "messageText",
+  "from": { "index": 0, "address": "0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158" },
+  "message": "0x48656c6c6f2066726f6d204169726b657973" }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | As in §5; returned in the reply |
+| `from` | As in §5: `index` and `address`, both required. The phone refuses an address that is not the one it derives for `index`, spelled as §3 writes it |
+| `typedData` | EIP-712 typed data as `eth_signTypedData_v4` takes it, read as §10.3 says |
+| `message` | An EIP-191 personal message (`personal_sign`): `0x` and its bytes in lowercase hex, at least one |
+
+A request has exactly one of `typedData` and `message`, and nothing else: an unknown field (a
+`hash` to sign as it is, a `digest`, a `transaction`), a field set to `null`, or an object that has
+a member twice anywhere in the message is refused. (A JSON reader that keeps the last of two
+members would read another request than one that keeps the first.) The file is
+`airkeys-evm-sign.json`.
+
+### 10.2 · `evm-signed` — phone → wallet
+
+```json
+{ "airkeys": 1, "type": "evm-signed", "id": "safeTokenTransfer",
+  "address": "0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158",
+  "digest": "0x795ac3d267f0ba3277ca5358234e5942ab5fb7db614cc11b5389c078840cbbb7",
+  "signature": "0x1590776357a2dba9f1187c3dad42bef1e7bd1fe6e74f76c95e7e9e2bfe1e50021e5dbf6061d295a86cf110f96610edc79a8f7e2ad2c3f2faccfaaf0e89d85be91c" }
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | The request's |
+| `address` | The account that signed, as §3 writes it |
+| `digest` | What was signed, 32 bytes: computed by the phone from the data (§10.3, §10.4), never taken from the request |
+| `signature` | 65 bytes, `r ‖ s ‖ v` with `v` 27 or 28: ECDSA on secp256k1 over `digest`, the nonce by RFC 6979, *s* at most *n*/2 |
+
+The same request always gives the same reply. The file is `airkeys-evm-signed.json`. A wallet
+checks that `id` is its request's, that `digest` is what it computed itself, and that the
+signature recovers to `address`.
+
+For a Safe, a signature over its `SafeTx` under the domain `{ chainId, verifyingContract: <the
+Safe> }` is what `checkNSignatures` accepts from an owner that is an account (an EOA), and
+`digest` is the `safeTxHash`.
+
+### 10.3 · Typed data
+
+`typedData` has exactly `types`, `primaryType`, `domain` and `message`.
+
+- **`types`** holds 1 to 64 structs, each a list of at most 128 members `{ "name": …, "type": … }`,
+  with nothing else in a member. A struct's name and a member's name are 1 to 64 characters
+  `[A-Za-z_$][A-Za-z0-9_$]*`. A struct may not take the name of an atomic type, or a name that
+  reads as a type with a size (`uint`, `uint7`, `int`, `bytes0`, `byte`, `fixed`, `ufixed128x18`,
+  `function`). A member's name appears once in its struct.
+- **A member's type** is an atomic type or another struct of `types`, then any array dimensions:
+  `[]` (any length) or `[k]` (exactly *k* elements, *k* from 1, no leading zero), with no space
+  anywhere. The atomic types are `bool`, `address`, `string`, `bytes`, `bytes1` to `bytes32`, and
+  `uint8` to `uint256` and `int8` to `int256` in steps of 8. A type that is none of these does not
+  resolve, and the request is refused (`uint`, `uint7`, `bytes33`, `address[0]`, `address `, a
+  misspelt struct).
+- **`EIP712Domain`** is taken from `types`, as given, and must be there. It lists EIP-712's domain
+  members, any of them, each at most once, in EIP-712's order and with its type: `name` (`string`),
+  `version` (`string`), `chainId` (`uint256`), `verifyingContract` (`address`), `salt` (`bytes32`).
+  So every implementation computes the same domain type, those that derive it from `domain`
+  included. No struct contains `EIP712Domain`.
+- **`primaryType`** names a struct of `types` other than `EIP712Domain`.
+- Every struct but `EIP712Domain` is part of the message: it is reached from `primaryType`. No
+  struct contains itself, directly or through others: EIP-712 allows recursive types, Airkeys
+  refuses them. The message nests at most **16** deep, the primary type counting one and each
+  struct and each array dimension within it one more.
+- **`domain`** has exactly the members of `EIP712Domain`, **`message`** exactly those of the
+  primary type, and every struct within them exactly its own: none missing, none other.
+
+Each value is read one way, by its type:
+
+| Type | Accepted | Refused |
+|---|---|---|
+| `uintN`, `intN` | A JSON integer from −(2⁵³ − 1) to 2⁵³ − 1. A string of decimal digits with no leading zero, and a `-` for `intN` only: `"0"`, `"-5"`, `"115792089…639935"`. A string `0x` and 1 to 64 hex digits of either case, leading zeros allowed, never negative: `"0xff"`, `"0x0001"`. Within the type: 0 to 2ᴺ − 1, or −2ᴺ⁻¹ to 2ᴺ⁻¹ − 1 | A fraction or an exponent, as a number or a string (`1.0`, `1.5`, `1e3`, `"1e18"`, `"1.0"`); `-0` and `"-0"`; `+`, a space, a leading zero in decimal; a JSON number past 2⁵³ − 1 (write it as a string); `"0x"`, `"-0x1"`, more than 78 decimal or 64 hex digits; a value out of range; anything but a number or a string |
+| `bool` | `true`, `false` | `"true"`, `1` |
+| `address` | `0x` and 40 hex digits, in lower case or with its correct EIP-55 checksum | Capitals throughout (no checksum, and viem refuses them); a wrong checksum; 19 or 21 bytes; a number |
+| `bytesN` | `0x` and exactly 2N hex digits, either case | Any other length |
+| `bytes` | `0x` and an even number of hex digits, either case; `"0x"` is empty | No `0x`; an odd number of digits |
+| `string` | Any JSON string, hashed as its UTF-8 bytes, unchanged | A string with half of a UTF-16 pair (`"\ud800"`) |
+| `T[]`, `T[k]` | A JSON array, of exactly *k* elements for `T[k]` | An object, a string, another length |
+| a struct | A JSON object with exactly its members | Anything else |
+
+`null` is a value of no type. A request is valid in full or refused in full, and at most 1 MiB
+(§2.6).
+
+The digest is EIP-712's: `keccak256(0x19 ‖ 0x01 ‖ hashStruct(EIP712Domain, domain) ‖
+hashStruct(primaryType, message))`, where `encodeType` lists a struct, then every struct it
+references, each once, sorted by name; an array is encoded as the hash of its elements'
+encodings, `string` and `bytes` as the hash of their contents. For every vector it equals what
+viem's `hashTypedData`, ethers' `TypedDataEncoder.hash`, SignThis's core and Foundry's `cast`
+compute.
+
+### 10.4 · Messages
+
+For `message` the digest is EIP-191's, version `0x45` (`personal_sign`): `keccak256("\x19Ethereum
+Signed Message:\n" ‖ the length in decimal ‖ the bytes)`.
+
+### 10.5 · What the person does
+
+The phone and the wallet show **the digits to compare**: the first 4 bytes of `digest`, as 8
+lowercase hex digits (`795ac3d2`). Elume, filming the same code, shows them too. The phone says
+that it cannot read what the signature does, and that Elume reads this same code and must show
+the same digits. Then:
+
+| The request | On the phone |
+|---|---|
+| Any | The account that signs (index and address), the digits large, the whole digest under Details |
+| A Safe transaction: the primary type's `encodeType` is exactly `SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)`, the domain's `EIP712Domain(uint256 chainId,address verifyingContract)` | "Safe transaction": the Safe (`verifyingContract`, whole), the network, `to` (whole), `value` in the chain's coin, `operation` (call; or delegatecall, marked and warned of), and the length of `data`, which the phone does not decode. A gas refund (`gasPrice` above 0) is warned of, and a call to the Safe itself named |
+| Other typed data | "Typed data": `primaryType`, the domain's `name`, its `chainId` and `verifyingContract` (whole) |
+| A message | "Message": its text when it is UTF-8 with no control character but a line break, a tab or a carriage return, every invisible character written out (`⟨U+200B⟩`); hex otherwise |
+
+`chainId` is shown with the network's name when the registry lists it: "Ethereum · chain 1". The
+phone warns of typed data whose domain names no chain (the signature may be accepted on every
+chain) and of a chain it does not list, and labels a test network. A type named `SafeTx` that is
+not Safe's type, or a `SafeTx` under an older Safe's domain (without `chainId`), is shown as typed
+data.
+
+The person compares the digits and holds to sign; the reply is shown as a code.
+
+### 10.6 · What the phone checks before it shows a request
+
+1. The JSON is valid under §2, §10.1 and §10.3.
+2. `from.address` is the address the phone derives for `from.index`, spelled exactly as §3
+   writes it.
+
+### 10.7 · What a signature reveals
+
+A signature reveals the public key of the account that makes it, as a transaction does: anyone
+who has the reply can compute it. The phone says so before signing. An account kept only to own a
+Safe holds nothing to lose by it; the Safe's funds stay behind its threshold.

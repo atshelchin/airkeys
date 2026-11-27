@@ -120,7 +120,82 @@ export const en = {
 		nothingOn: (chains: string) => `Nothing on ${chains}.`,
 		coin: 'The chain’s own coin',
 		unreachable: (what: string) => `Not reachable: ${what}. Change the endpoint in Settings.`,
-		remove: 'Remove this account from this browser'
+		remove: 'Remove this account from this browser',
+		signData: 'Sign a Safe transaction or a message'
+	},
+	/** Typed data or a message for an EVM account to sign, blind (PROTOCOL §10). */
+	sign: {
+		title: 'Sign a Safe transaction or a message',
+		account: 'Account',
+		typed: 'Typed data',
+		message: 'Message',
+		typedPlaceholder:
+			'Typed data, as eth_signTypedData_v4 takes it:\n{ "types": …, "primaryType": "SafeTx", "domain": …, "message": … }',
+		messagePlaceholder: 'Text, or 0x and its bytes in hex',
+		asText: (n: number) => `Text · ${plural(n, 'byte')}`,
+		asHex: (n: number) => `Hex · ${plural(n, 'byte')}`,
+		compare: 'Compare',
+		digitsNote: 'The phone shows these digits, and so does Elume (elume.dev) for the same code.',
+		safeTx: 'Safe transaction',
+		safeAt: 'Safe',
+		typedData: 'Typed data',
+		safeTxHash: 'safeTxHash',
+		digest: 'Digest',
+		delegatecall: 'Delegatecall',
+		dataBytes: (n: number) => `${plural(n, 'byte')} of data`,
+		chain: (id: string) => `Chain ${id}`,
+		show: 'Show to the phone',
+		requestBefore: 'On the phone: ',
+		requestAfter: (digits: string) =>
+			`, point it at this code, compare ${digits}, then hold to sign.`,
+		signed: 'Signed',
+		checked:
+			'Checked: it answers this request, its digest is the one above, and the signature recovers to the account.',
+		signature: 'Signature',
+		copy: 'Copy signature',
+		copied: 'Copied',
+		notCopied: 'Not copied: select the signature',
+		another: 'Sign another',
+		noAccount: 'Connect an EVM account first: on the phone, Connect; here, Scan phone.',
+		// what the phone refuses, refused here first
+		notJson: 'This is not JSON.',
+		twice: (key: string) => `An object has the member “${key}” twice.`,
+		notInteger:
+			'A number is not a whole number. Write no fraction or exponent, and a large number as a string.',
+		surrogate: 'A string holds half of a UTF-16 pair.',
+		notObject: (path: string) => `“${path}” is not of the right kind.`,
+		unknown: (path: string, key: string) =>
+			`“${path}” has a member “${key}” that its type does not have.`,
+		missing: (path: string, key: string) => `“${path}” has no member “${key}”.`,
+		noDomainType: '“types” has no “EIP712Domain”.',
+		domainMembers:
+			'“EIP712Domain” may list only name, version, chainId, verifyingContract and salt, with their types, in that order.',
+		primaryDomain:
+			'The primary type is “EIP712Domain”: Airkeys signs a message under a domain, not a domain alone.',
+		noPrimary: (name: string) => `The primary type “${name}” is not in “types”.`,
+		typeName: (name: string) => `“${name}” cannot name a type.`,
+		memberName: (name: string) => `“${name}” cannot name a member.`,
+		memberTwice: (struct: string, member: string) =>
+			`“${struct}” has the member “${member}” twice.`,
+		tooMany: 'The typed data has more types or members than Airkeys reads.',
+		unresolved: (type: string, path: string) => `The type “${type}” of “${path}” does not resolve.`,
+		domainInside: (path: string) => `“${path}” has the type “EIP712Domain”.`,
+		recursive: (name: string) =>
+			`The type “${name}” contains itself. Airkeys reads no recursive type.`,
+		tooDeep: (depth: number, max: number) =>
+			`The message nests ${depth} deep; Airkeys reads at most ${max}.`,
+		unused: (name: string) => `The type “${name}” is not part of the message.`,
+		badValue: (path: string, type: string) => `“${path}” is not a valid ${type}.`,
+		range: (path: string, type: string) => `“${path}” is out of range for ${type}.`,
+		length: (path: string, n: number) => `“${path}” does not have ${n} elements.`,
+		bothPayloads: 'The request has both “typedData” and “message”.',
+		noPayload: 'The request has neither “typedData” nor “message”.',
+		notReply: 'This code is not a signature from the phone.',
+		otherRequest: 'This reply answers another request. Show the phone this request again.',
+		otherAccount: 'This reply is signed by another account.',
+		otherDigest:
+			'The phone signed another digest than this page computed. Do not use this signature.',
+		badSignature: 'The signature does not recover to the account. Do not use it.'
 	},
 	exposure: {
 		hiddenTitle: 'The public key behind this address has never been revealed',

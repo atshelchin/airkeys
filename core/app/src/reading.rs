@@ -45,6 +45,8 @@ const ROI_HOLD_MS: u64 = 700;
 const HINT_MS: u64 = 250;
 /// What the tip and the report look back over.
 const WINDOW_MS: u64 = 1500;
+/// The message is arriving while it has gained a symbol this recently.
+const ARRIVING_MS: u64 = 2500;
 
 /// What the scan screen should say about a code it sees but reads badly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +157,8 @@ pub(crate) struct LumenReader {
     scanner: Box<Scanner>,
     receiver: Box<Receiver>,
     progress: (u32, u32),
+    /// When the receiver last gained a symbol.
+    gained_at: Option<u64>,
     roi: Option<(Crop, (usize, usize))>,
     seen: Option<Seen>,
     frames: HashMap<FrameKey, FrameEntry>,
@@ -199,6 +203,7 @@ impl LumenReader {
             scanner: Box::new(Scanner::new()),
             receiver: Box::new(Receiver::with_limits(Limits { max_size, ..Limits::default() })),
             progress: (0, 0),
+            gained_at: None,
             roi: None,
             seen: None,
             frames: HashMap::new(),
@@ -397,19 +402,28 @@ impl LumenReader {
             self.captured = captured;
         }
 
+        let progress = self.receiver.progress().and_then(|p| {
+            let at = (p.received, p.needed.unwrap_or(0));
+            (at != self.progress).then(|| {
+                if at.0 > self.progress.0 {
+                    self.gained_at = Some(now);
+                }
+                self.progress = at;
+                at
+            })
+        });
+        // A code reads well while its message arrives, whatever share of each capture decodes
+        // (as the Lumen Code app judges it): a sender as fast as the camera has each of its
+        // frames in one torn capture, a part of which is lost to the frame change. Only a code
+        // that gives little and nothing new calls for the focus to run again.
+        let arriving = self.gained_at.is_some_and(|t| now.saturating_sub(t) < ARRIVING_MS);
         let corners = located.as_ref().map(|l| l.0.map(|[x, y]| [x as f32, y as f32]));
-        let sighting = located.as_ref().map(|l| Sighting { bounds: bounds(&l.0), good: rate >= 0.5 });
+        let sighting =
+            located.as_ref().map(|l| Sighting { bounds: bounds(&l.0), good: arriving || rate >= 0.5 });
         let tip = self.steer_tip(now, rotation);
         if let Some(Finish::File { bytes, .. }) = self.receiver.try_finish() {
             return Read { corners, progress: None, message: Some(bytes), sighting, tip };
         }
-        let progress = self.receiver.progress().and_then(|p| {
-            let now = (p.received, p.needed.unwrap_or(0));
-            (now != self.progress).then(|| {
-                self.progress = now;
-                now
-            })
-        });
         Read { corners, progress, message: None, sighting, tip }
     }
 

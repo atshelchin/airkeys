@@ -11,15 +11,16 @@ against:
 | Adversary | What Airkeys does |
 |---|---|
 | A **future quantum computer** that derives private keys from public keys | Reveals no public key before an account spends; keeps account keys independent (hardened derivation); by default moves what stays behind to a fresh account. |
-| A **compromised online computer** (the web app, its browser, its endpoints) | It sees only addresses and can only propose transfers: the phone builds and checks every byte, and shows recipient, amount, chain and fee before you hold to sign. |
+| A **compromised online computer** (the web app, its browser, its endpoints) | It sees only addresses and can only propose transfers: the phone builds and checks every byte, and shows recipient, amount, chain and fee before you hold to sign. It can also ask an EVM account to sign typed data or a message, which the phone signs only on a screen of its own that says it cannot read them. |
 | A **thief of the phone** | Nothing is stored. While the wallet is open, in the background too, the phrase is in memory, guarded only by the lock screen: close the wallet when done. |
 | **Network exposure of the signing phone** | The app refuses to work while Wi-Fi, Bluetooth or mobile data is on. The Android app has no internet permission. |
 | **A false SignThis page** asking a passkey to sign ([Passkeys](#passkeys-for-a-signthis-page)) | Little: the phone signs a hash it cannot read, for whatever site the page names. It keeps the key offline and shows the site and the start of the hash, as the true page does, and the passkey's mark. |
+| **A false wallet** asking an EVM account to sign typed data or a message ([Typed data and messages](#typed-data-and-messages-signed-blind)) | Little more than a SignThis page can: the phone signs what it cannot read. It computes the digest itself and shows its first 8 hex digits, which Elume shows for the same code, and the data's own fields: a Safe transaction's Safe, `to`, `value` and `operation`, a delegatecall marked. |
 
 Out of scope: a compromised phone operating system (it sees the phrase as it is typed); signing
 without reading the review; a quantum attack on a transaction in the mempool (its key is public
 once broadcast); privacy from the web app's endpoints ([Many accounts](#many-accounts-in-the-web-app));
-what a SignThis page asks a passkey to sign.
+what a SignThis page asks a passkey to sign; what typed data or a message signed blind does.
 
 ## Decisions
 
@@ -39,7 +40,9 @@ The phone shares `{ network, index, address }` and nothing else
 reply names new accounts the same way ([§6](PROTOCOL.md#6--signed--phone--web)). Other cold
 wallets hand out public keys when they connect ([§1](PROTOCOL.md#1--why-this-protocol-exists)).
 The one exception is a passkey: creating one gives the SignThis page that passkey's public key,
-which is no account's key ([Passkeys](#passkeys-for-a-signthis-page)).
+which is no account's key ([Passkeys](#passkeys-for-a-signthis-page)). A signature of typed data
+or a message reveals the signing account's public key, as a transaction does, and the phone says
+so ([Typed data and messages](#typed-data-and-messages-signed-blind)).
 
 ### Every derivation step hardened
 `m/65738275'/84'/0'/0'/0'/i'` and `m/65738275'/44'/60'/0'/0'/i'`. With non-hardened steps, a
@@ -61,12 +64,43 @@ for the same phrase is an ancestor of an Airkeys account, and a phrase also used
 needs no warning. Only a tool that exports the root's extended public key (depth 0) exposes
 every path, which is why RECOVERY.md's root-key script is meant for an offline computer.
 
-### Transfers only, built by the phone
+### Transactions built by the phone
 A request carries readable transfer fields, never transaction bytes, calldata or scripts
-([PROTOCOL §5](PROTOCOL.md#5--sign--web--phone)). The phone builds every byte it signs, so its
-Bitcoin and EVM keys can sign only the transfer it shows: BTC, a chain's native coin, or an
-ERC-20 `transfer`. No message signing, other contract calls or NFTs. Unknown fields, versions
-and types are refused. Passkeys are the exception, on keys of their own (below).
+([PROTOCOL §5](PROTOCOL.md#5--sign--web--phone)). The phone builds every byte of every transaction
+it signs, so its Bitcoin and EVM keys sign only the transfer it shows: BTC, a chain's native coin,
+or an ERC-20 `transfer`. No other contract calls or NFTs, and nothing signed as given: no raw
+transaction, no bare hash. Unknown fields, versions and types are refused. Two kinds of signing
+are apart, and the phone says so: passkeys, on keys of their own, and typed data and messages,
+signed blind (both below).
+
+### Typed data and messages, signed blind
+An EVM account signs EIP-712 typed data and EIP-191 personal messages
+([PROTOCOL §10](PROTOCOL.md#10--typed-data-and-messages--wallet--phone)), so an Airkeys account
+can be an owner of a Safe multisig: an owner approves a Safe transaction by signing its `SafeTx`.
+An offline owner among M of N is worth having, where a 1-of-n account was not (the revision of
+2026-11-27 in [BUNKER-MODE-NOTES.zh-CN.md](BUNKER-MODE-NOTES.zh-CN.md)).
+- **Blind, and said so.** The phone cannot tell what such a signature does (the call in a Safe
+  transaction's `data`, a permit's spender, a login). As passkey mode leaves understanding to the
+  SignThis page, this leaves it to [Elume](https://elume.dev), which films the same code and
+  explains it. The phone says so, and shows what the data's own fields say: the account, the
+  kind, the domain's name, chain and contract; for exactly Safe's `SafeTx` (its whole type, not its
+  name) the Safe, `to`, `value` and `operation`, a delegatecall marked as dangerous, and that it
+  does not decode `data`; a message as text, its invisible characters written out, or as hex.
+- **The phone's own digest.** The phone computes the digest from the data and signs only that;
+  the request never names it, and there is no `eth_sign` of a bare hash. The first 8 hex digits
+  of the digest are shown on the phone, the wallet and Elume: the same digits mean the same data,
+  hashed three times.
+- **Strict reading.** Typed data is read one way or refused whole: a type that does not resolve,
+  a member missing or extra, a value out of range or in another spelling, an object with a member
+  twice (JSON readers disagree on which one counts), a recursive type, more than 16 levels.
+  `EIP712Domain` must list EIP-712's members in EIP-712's order, so every implementation computes
+  the same domain type; an address in capitals, which viem refuses, is refused.
+- **What it reveals.** The signature reveals the account's public key, as a transaction does; the
+  phone says so. An account kept only to own a Safe holds nothing to lose by it.
+- **Without another wallet.** The web app's account page has a page that takes typed data (from
+  any Safe tool) or a message, shows its digits, shows the request as a code, and checks the
+  phone's reply (the same id, the digest it computed itself, a signature that recovers to the
+  account) before it gives the signature out.
 
 ### Passkeys for a SignThis page
 To a SignThis signing page the phone is a security key, like a YubiKey
@@ -278,6 +312,17 @@ Chrome). So:
   1 and 2 ms at ISO 800 to 6400, for half a minute, at 30 frames a second); it reports the
   new settings some frames after they are asked for, so what it reports is held against what
   was asked only ten frames after a change, and only a second of mismatch counts as a refusal.
+  For the same reason the brightness is measured only on captures that report the exposure
+  and the sensitivity last asked for (within 4 %; the shell matches each frame to its own
+  capture result by timestamp), as the Lumen Code app does: measured on the captures before,
+  a camera six frames late kept the gain swinging between ISO 900 and 1700 for good
+  (`the_gain_is_metered_on_captures_taken_with_it`). A camera that never reports them is
+  measured once a second.
+- **Focus.** Set on the code when it appears and held. It runs again only when the code has
+  read badly for two seconds: under half of a frame's codewords *and* nothing new of the
+  message, as the Lumen Code app judges it. A code at Ultra on a 30-frame camera has each of
+  its frames in one capture, torn by the frame change, and reads under half of some captures
+  while it arrives; every new run sweeps the lens through a blur.
 - **Frame rate.** Steady at 30 where the camera has a fixed range; 60 while the sender plays
   16 frames a second or more, where the camera offers it at that size (the K40 does not).
 - **Tips.** When a code is located but reads badly, the scan screen says what helps. Cells
@@ -354,6 +399,7 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | Claim | How |
 |---|---|
 | BIP-39 and BIP-32 (hardened) | Official vectors (`core/wallet/src/keys.rs`) |
+| Typed data and messages: EIP-712, EIP-191 | Sixteen requests and seventy-two refusals (`core/wallet/tests/data/evm-sign-vectors.json`, PROTOCOL §10): every digest computed by viem 2.58.8, ethers 6.17.0, SignThis's core (commit e7bd69c) and Foundry `cast` 1.5.1, which agree, EIP-712's own example among them; every signature made by viem and by `cast`, the same bytes, and recovered by viem and ethers. The core reproduces each byte for byte and recovers it with k256 (`core/wallet/src/evm_sign_vectors.rs`); the web app's own reader gives the same digests and refusals (`src/lib/evmSign.test.ts`); the phone's flows (`evm_sign_*` in `core/app/tests/flows.rs`). On an anvil fork of Ethereum mainnet, a 2-of-3 Safe 1.4.1 (the real singleton and factory) with the phone's account #0 as an owner: the phone's digest is the Safe's own `getTransactionHash`, its signature alone is refused (GS020), and with a second owner's the Safe executes a call and a delegatecall to MultiSend (`e2e/safe.mjs`) |
 | Passkeys: SLIP-10 `nist256p1`, ES256 | SLIP-0010's hardened steps (both vectors, the seed retry and the derivation retry) and RFC 6979 §A.2.5 (`core/wallet/src/passkey.rs`); every value of the passkey test vectors (PROTOCOL §9, `core/wallet/tests/data/signthis-airkeys-vectors.json`, which SignThis copies) byte for byte — six nicknames' paths, keys, SPKI and COSE keys, nineteen texts that are not nicknames, and four whole exchanges with the signing page (`core/wallet/src/passkey_vectors.rs`); the phone's flows (`passkey_*` in `core/app/tests/flows.rs`) |
 | Addresses on the Airkeys paths | Foundry `cast`, @scure/bip32, Bitcoin Core descriptors (`core/wallet/tests/derivation.rs`, `core/e2e/recovery.mjs`) |
 | EVM signing | EIP-155 example byte for byte; a mainnet fork executes USDC, USDT (non-standard), ETH, EIP-1559 and legacy transactions (`e2e/evm.mjs`) |
@@ -383,12 +429,15 @@ on an emulator run on pull requests that touch the app or the core.
 | Enforced air gap | With any radio on, still active or unknown: Begin and Scan do nothing; with a review open, Sign, Connect, the accounts, Scan and Account do nothing, the camera and keep-awake are off, no code is drawn; offline again, the review is back unsigned | `protection_enforced_air_gap` in `core/app/tests/flows.rs`. How each phone reads its radios was checked by hand (above) |
 | Nothing stored | Close leaves nothing: every action lands on Welcome, the phrase field is empty, a new core starts on Welcome. Android: no INTERNET permission, backups off, and after typing the test phrase no file in the app's data holds it | `protection_nothing_stored`; `app-android/scripts/check-protections.sh` |
 | Clear signing | Sign does nothing outside a review; the review shows each recipient, amount, the transfer to an own account and the fee cap; the signed JSON is what the wallet library signs for the same request | `protection_clear_signing` |
-| Transfers only | Requests with `data`, `input` or `value`, and message, typed-data, approval and PSBT requests, are refused; an ERC-20 transaction is `transfer` (`a9059cbb`) with the recipient and amount asked, never `approve` | `protection_transfers_only`; `only_transfers_can_be_asked` in `core/wallet/src/protections.rs` |
-| Readable codes | The code read by a camera is the JSON on screen; an account is exactly address, index and network; no public key (compressed or not), private key, seed, phrase word or extended key in 100 accounts on each network; no private key, and no public key of an account that did not sign, in a signed reply | `protection_readable_codes`; `an_accounts_code_carries_no_key_public_or_private`, `a_signed_reply_carries_no_private_key` |
+| Transactions built by the phone | Transfer requests with `data`, `input` or `value`, and request types for messages, typed data, `eth_sign`, approvals, raw transactions and PSBTs, are refused; an ERC-20 transaction is `transfer` (`a9059cbb`) with the recipient and amount asked, never `approve`. Typed data and messages come only as `evm-sign`, which refuses a hash, a digest or a transaction to sign as given, and whose digest is the phone's own: the same data with one value changed gives another | `protection_transactions_built_by_the_phone`; `transactions_are_built_by_the_phone`, `nothing_is_signed_as_given` in `core/wallet/src/protections.rs` |
+| Readable codes | The code read by a camera is the JSON on screen; an account is exactly address, index and network; no public key (compressed or not), private key, seed, phrase word or extended key in 100 accounts on each network; no private key, and no public key of an account that did not sign, in a signed reply; an `evm-signed` reply holds the id, the address, the digest and the signature, and no key | `protection_readable_codes`; `an_accounts_code_carries_no_key_public_or_private`, `a_signed_reply_carries_no_private_key`, `an_evm_signed_reply_carries_no_private_key` |
 | Private screens | The core marks the phrase, SeedQR and passphrase screens private, and no others. Those screens capture black (FLAG_SECURE) where Welcome and Home do not; the phrase field asks keyboards not to learn (`IME_FLAG_NO_PERSONALIZED_LEARNING`) | `protection_private_screens`; `check-protections.sh` |
 
-Passkey mode is outside "Clear signing" and "Transfers only": a passkey signs a hash the phone
-cannot read, with a P-256 key no account uses (see [Passkeys](#passkeys-for-a-signthis-page)).
+Passkey mode is outside "Clear signing" and "Transactions built by the phone": a passkey signs a
+hash the phone cannot read, with a P-256 key no account uses (see [Passkeys](#passkeys-for-a-signthis-page)).
+Typed data and messages are outside "Clear signing" too: an EVM account signs them blind, on a
+screen of their own that says so and shows the digits to compare (`evm_sign_a_safe_transaction`).
+They keep the air gap (`an_evm_sign_request_waits_for_the_phone_to_be_offline`).
 Its flows keep the air gap (`a_passkey_request_waits_for_the_phone_to_be_offline`), and a
 passkey reply carries no private key and nothing of an account (`a_passkey_reply_carries_no_secret`).
 What the passkey page ([airkeys.app/passkey](https://airkeys.app/passkey/)) says the phone does
@@ -417,5 +466,9 @@ phrase, but nothing reads the process's memory to prove it).
   canvas, the reply filmed into its fake webcam, every signature verified by the requester) by
   a one-off script that is not in this repository; on the Android emulator with the message
   handed over by the debug hook. Not yet with a phone's camera.
+- Typed data and messages were checked against their test vectors, in the core's flows, with
+  the web app's own reader, and by a Safe on a mainnet fork; not yet with a phone's camera, nor
+  with Vela's or Elume's code, nor a Safe on a live chain. A message's signature was checked by
+  recovering it, not by a contract (EIP-1271).
 - Releases: the APK is built and signed by the release workflow from the tagged commit, not
   minified. Whether a build from source matches it byte for byte has not been checked.

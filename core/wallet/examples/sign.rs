@@ -5,13 +5,15 @@
 //! AIRKEYS_PHRASE="…" cargo run -p airkeys-wallet --example sign -- accounts evm 0 1            # an accounts message
 //! ```
 //!
-//! Prints the review (what the phone shows) on stderr and the reply message on stdout.
+//! Prints the review (what the phone shows) on stderr and the reply message on stdout. A
+//! transfer request (`sign`) gives `signed`; typed data or a message (`evm-sign`) gives
+//! `evm-signed`.
 //!
 //! Test phrases only: a phrase in an environment variable lands in shell history and process
 //! listings. Never use one that holds funds.
 
 use airkeys_wallet::protocol::{Account, Message};
-use airkeys_wallet::{Mnemonic, Network, Wallet, review};
+use airkeys_wallet::{Mnemonic, Network, Wallet, evm_sign, review};
 use std::io::Read;
 
 fn main() {
@@ -41,7 +43,20 @@ fn main() {
     std::io::stdin().read_to_end(&mut input).unwrap();
     let request = match Message::parse(&input) {
         Ok(Message::Sign(r)) => r,
-        Ok(m) => fail(&format!("expected a sign request, got “{}”", m.type_name())),
+        Ok(Message::EvmSign(r)) => {
+            let review = evm_sign::review(&r, &wallet).unwrap_or_else(|e| fail(&e.en));
+            eprintln!("{} · compare {}", review.title, review.digits());
+            for f in &review.fields {
+                eprintln!("  {}: {}{}", f.label, f.value, if f.danger { " (!)" } else { "" });
+            }
+            for w in &review.warnings {
+                eprintln!("  warning: {w}");
+            }
+            let signed = review.sign(&wallet).unwrap_or_else(|e| fail(&e.en));
+            println!("{}", Message::EvmSigned(signed).to_json());
+            return;
+        }
+        Ok(m) => fail(&format!("expected a sign or evm-sign request, got “{}”", m.type_name())),
         Err(e) => fail(&e.en),
     };
     let review = review(&request, &wallet).unwrap_or_else(|e| fail(&e.en));

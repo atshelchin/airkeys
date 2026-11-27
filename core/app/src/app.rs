@@ -20,6 +20,7 @@
 
 use crate::ops::{Action, CodeOp, Haptic, RadioState, Request};
 use crate::view::*;
+use airkeys_wallet::evm_sign::{self, EvmSignReview, Kind};
 use airkeys_wallet::keys::{check_passphrase, completions, word_index};
 use airkeys_wallet::passkey::{self, Ask, Passkey, PasskeyReview, Suggestion};
 use airkeys_wallet::protocol::{Account, Message, Method};
@@ -74,7 +75,8 @@ impl std::fmt::Debug for Event {
 enum Purpose {
     /// A recovery phrase QR code (SeedQR, CompactSeedQR, text).
     Phrase,
-    /// A sign request from the web app, or a passkey request from a SignThis page (Lumen Code).
+    /// A sign request from the web app, a passkey request from a SignThis page, or typed data or
+    /// a message from a wallet (Lumen Code).
     Request,
 }
 
@@ -127,6 +129,10 @@ enum Phase {
         review: Box<PasskeyReview>,
         typed: String,
         again: String,
+    },
+    /// Typed data or a message for an EVM account to sign (PROTOCOL §10), checked.
+    EvmSign {
+        review: Box<EvmSignReview>,
     },
     Refused {
         title: Text,
@@ -461,6 +467,19 @@ impl Airkeys {
                     }
                 },
             },
+            Ok(Message::EvmSign(request)) => match &model.wallet {
+                None => Command::done(),
+                Some(wallet) => match evm_sign::review(&request, wallet) {
+                    Ok(r) => {
+                        let warn = !r.warnings.is_empty();
+                        model.phase = Phase::EvmSign { review: Box::new(r) };
+                        haptic(if warn { Haptic::Warning } else { Haptic::Success })
+                    }
+                    Err(e) => {
+                        refuse(model, text!("Airkeys will not sign this", "Airkeys 拒绝签名"), e.into())
+                    }
+                },
+            },
             Ok(m) => refuse(
                 model,
                 text!("This is not a request", "这不是请求"),
@@ -504,6 +523,30 @@ impl Airkeys {
         }
     }
 
+    /// The hold to sign on typed data or a message: the account signs the digest, and the reply
+    /// is shown as a code for the wallet that asked.
+    fn sign_evm(&self, model: &mut Model) -> Cmd {
+        let (Phase::EvmSign { review }, Some(wallet)) = (&model.phase, &model.wallet) else {
+            return Command::done();
+        };
+        match review.sign(wallet) {
+            Ok(reply) => {
+                let caption = text!(
+                    "Show this to the wallet that asked. It holds the signature and no key.",
+                    "给发起请求的钱包扫描。里面是签名，没有密钥。"
+                );
+                let title = text!("Signed", "已签名");
+                self.show_code(model, title, caption, Message::EvmSigned(reply), Phase::Home);
+                haptic(Haptic::Success)
+            }
+            Err(e) => {
+                let title = text!("Signing failed", "签名失败");
+                model.phase = Phase::Refused { title, message: e.into() };
+                haptic(Haptic::Error)
+            }
+        }
+    }
+
     /// A QR code arrived while scanning for a recovery phrase.
     fn qr(&self, model: &mut Model, payload: &[u8]) -> Cmd {
         let Phase::Scan { problem, .. } = &mut model.phase else { return Command::done() };
@@ -535,6 +578,7 @@ impl Airkeys {
             | Phase::Connect { .. }
             | Phase::Review { .. }
             | Phase::Passkey { .. }
+            | Phase::EvmSign { .. }
             | Phase::Refused { .. } => Phase::Home,
             other => other,
         };
@@ -692,7 +736,8 @@ impl Airkeys {
                 }
             }
             Action::Reject => {
-                if matches!(model.phase, Phase::Review { .. } | Phase::Passkey { .. }) {
+                if matches!(model.phase, Phase::Review { .. } | Phase::Passkey { .. } | Phase::EvmSign { .. })
+                {
                     model.phase = Phase::Home;
                 }
             }
@@ -704,6 +749,7 @@ impl Airkeys {
                 }
             }
             Action::Sign if matches!(model.phase, Phase::Passkey { .. }) => return self.sign_passkey(model),
+            Action::Sign if matches!(model.phase, Phase::EvmSign { .. }) => return self.sign_evm(model),
             Action::Sign => {
                 let (Phase::Review { review }, Some(wallet)) = (&model.phase, &model.wallet) else {
                     return Command::done();
@@ -1074,6 +1120,74 @@ fn passkey_view(r: &PasskeyReview, typed: &str, again: &str, lang: Language) -> 
     }
 }
 
+/// What the screen for typed data or a message shows (PROTOCOL §10.5): the phone signs blind,
+/// and says so; the digits are what the wallet and Elume show for the same code.
+fn evm_sign_view(r: &EvmSignReview, lang: Language) -> EvmSignView {
+    let statement = match r.kind {
+        Kind::Safe => text!(
+            "This phone cannot read what this Safe transaction does: it shows the fields below as the data states them, and does not decode its data. Read it with Elume (elume.dev), which films this same code: its digits must be the same.",
+            "这部手机读不懂这笔 Safe 交易的作用：它只按数据本身显示下面的字段，不解码其中的 data。请用 Elume（elume.dev）来读，它扫描同一个动态码：显示的数字必须相同。"
+        ),
+        Kind::TypedData | Kind::Message => text!(
+            "This phone cannot read what this signature does. Read it with Elume (elume.dev), which films this same code: its digits must be the same.",
+            "这部手机读不懂这个签名的作用。请用 Elume（elume.dev）来读，它扫描同一个动态码：显示的数字必须相同。"
+        ),
+    };
+    let message = r.message.as_ref().map(|m| {
+        let mut notes = Vec::new();
+        if m.hex {
+            notes.push(text!("Not text: shown as hex.", "不是文字：以十六进制显示。"));
+        } else if m.text.contains("⟨U+") {
+            notes.push(text!(
+                "Invisible characters are written out, as ⟨U+200B⟩.",
+                "看不见的字符已写出，如 ⟨U+200B⟩。"
+            ));
+        }
+        if m.cut {
+            notes.push(text!(
+                "The phone shows its start: {} of {} bytes.",
+                "手机只显示它的开头：{1} 字节中的 {0} 字节。",
+                m.shown,
+                m.bytes
+            ));
+        }
+        let note =
+            (!notes.is_empty()).then(|| notes.iter().map(|n| lang.of(n)).collect::<Vec<_>>().join(" "));
+        SignedText { label: lang.of(&text!("Message", "消息")), text: m.text.clone(), hex: m.hex, note }
+    });
+    let all = |texts: &[Text]| texts.iter().map(|t| lang.of(t)).collect();
+    EvmSignView {
+        title: lang.of(&r.title),
+        statement: lang.of(&statement),
+        digits: r.digits(),
+        digits_label: lang.of(&text!("Compare", "核对")),
+        digits_hint: lang.of(&text!(
+            "The first 8 hex digits of what is signed. The wallet that asked shows them, and so does Elume for the same code: sign only if they are the same.",
+            "所签内容的前 8 位十六进制数字。发起请求的钱包会显示它们，Elume 读同一个动态码时也会显示：相同才签名。"
+        )),
+        account: lang.of(&text!("Signs with account #{}", "用账户 #{} 签名", r.from.index)),
+        from_index: r.from.index,
+        from_address: r.from.address.clone(),
+        testnet: r.testnet,
+        fields: r
+            .fields
+            .iter()
+            .map(|f| SignField {
+                label: lang.of(&f.label),
+                value: lang.of(&f.value),
+                address: f.address,
+                danger: f.danger,
+            })
+            .collect(),
+        message,
+        warnings: all(&r.warnings),
+        notices: all(&r.notices),
+        details: r.details.iter().map(|(l, v)| Detail { label: lang.of(l), value: lang.of(v) }).collect(),
+        hold_label: lang.of(&text!("Hold to sign", "按住签名")),
+        reject_label: lang.of(&text!("Reject", "拒绝")),
+    }
+}
+
 /// Lowercase hex, as the protocol writes bytes.
 fn airkeys_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -1242,8 +1356,8 @@ impl App for Airkeys {
                     Purpose::Request => (
                         ("Scan request", "扫描请求"),
                         (
-                            "Point the camera at the code on the web app's Send screen, or on a SignThis page.",
-                            "把摄像头对准网页助手“转出”页面或 SignThis 页面上的动态码。",
+                            "Point the camera at the code on the web app's Send screen, on a SignThis page, or on a wallet that asks for a signature.",
+                            "把摄像头对准网页助手“转出”页面、SignThis 页面或请求签名的钱包上的动态码。",
                         ),
                     ),
                     Purpose::Phrase => (
@@ -1300,6 +1414,7 @@ impl App for Airkeys {
             (Phase::Passkey { review, typed, again }, Some(_)) => {
                 Screen::Passkey { passkey: passkey_view(review, typed, again, lang) }
             }
+            (Phase::EvmSign { review }, Some(_)) => Screen::EvmSign { sign: evm_sign_view(review, lang) },
             (Phase::Refused { title, message }, _) => {
                 Screen::Refused { title: say(title), message: say(message) }
             }

@@ -61,6 +61,8 @@ import app.airkeys.core.PasskeyView
 import app.airkeys.core.Action
 import app.airkeys.core.CodeArea
 import app.airkeys.core.CodeFrame
+import app.airkeys.core.EvmSignView
+import app.airkeys.core.NetworkKind
 import app.airkeys.core.WheelPage
 import app.airkeys.core.PhraseInput
 import app.airkeys.core.RadioKind
@@ -189,6 +191,7 @@ private fun Screens(view: ViewModel, act: (Action) -> ViewModel, codeFrame: (Cod
             }
             is Screen.Review -> Review(s.review, act)
             is Screen.Passkey -> PasskeyScreen(s.passkey, act)
+            is Screen.EvmSign -> EvmSignScreen(s.sign, act)
             is Screen.Refused -> Page(onBack = { act(Action.Back) }, actions = { SecondaryButton(tr("Back", "返回"), { act(Action.Done) }) }) {
                 Center {
                     Icon(Icons.warning, null, tint = Ink.danger, modifier = Modifier.size(52.dp))
@@ -312,8 +315,8 @@ private fun Welcome(version: String, act: (Action) -> ViewModel) {
             Icons.shield,
             tr("Addresses only", "只给地址"),
             tr(
-                "The web app gets addresses only. An account's public key leaves this phone only in a transaction that account signs.",
-                "网页助手只拿到地址。账户的公钥只会随它签好的交易离开这台手机。",
+                "The web app gets addresses only. An account's public key leaves this phone only in a transaction or signature that account makes.",
+                "网页助手只拿到地址。账户的公钥只会随它签好的交易或签名离开这台手机。",
             ),
         )
         Feature(
@@ -686,6 +689,77 @@ private fun PasskeyScreen(p: PasskeyView, act: (Action) -> ViewModel) {
             for (d in p.details) {
                 Text(d.label, style = Type.small)
                 Text(d.value, style = Type.mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
+            }
+        }
+    }
+}
+
+/**
+ * Typed data (a Safe transaction) or a message for an EVM account, signed blind: every word is
+ * the core's. The digits come first and large, as on the wallet and in Elume.
+ */
+@Composable
+private fun EvmSignScreen(v: EvmSignView, act: (Action) -> ViewModel) {
+    var details by remember { mutableStateOf(false) }
+    Page(v.title, onBack = { act(Action.Reject) }, actions = {
+        HoldButton(v.holdLabel, { act(Action.Sign) }, warn = v.warnings.isNotEmpty())
+        SecondaryButton(v.rejectLabel, { act(Action.Reject) })
+    }) {
+        Notice(v.statement, Ink.warn, Icons.eye)
+        Card {
+            Label(v.digitsLabel)
+            // compared character by character with the wallet and Elume
+            Text(v.digits, style = Type.mono.copy(fontSize = 44.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp))
+            Text(v.digitsHint, style = Type.small)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NetworkBadge(NetworkKind.EVM, 44.dp)
+            Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(v.account, style = Type.body.copy(fontWeight = FontWeight.SemiBold))
+                    if (v.testnet) Spacer(Modifier.width(10.dp))
+                    if (v.testnet) Pill(tr("Testnet", "测试网"), Ink.warn)
+                }
+                Text(short(v.fromAddress), style = Type.mono.copy(fontSize = 13.sp, color = Ink.dim))
+            }
+        }
+        for (w in v.warnings) Notice(w, Ink.warn)
+        if (v.fields.isNotEmpty()) {
+            Card {
+                for (f in v.fields) {
+                    Text(f.label, style = Type.small)
+                    when {
+                        f.address -> Address(f.value, style = Type.mono.copy(fontSize = 16.sp, lineHeight = 25.sp))
+                        f.danger -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.warning, null, tint = Ink.danger, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(f.value, style = Type.body.copy(color = Ink.danger, fontWeight = FontWeight.SemiBold))
+                        }
+                        else -> Text(f.value, style = Type.body)
+                    }
+                }
+            }
+        }
+        v.message?.let { m ->
+            Card {
+                Label(m.label)
+                Text(m.text, style = if (m.hex) Type.mono.copy(fontSize = 13.sp, lineHeight = 19.sp) else Type.body)
+                m.note?.let { Text(it, style = Type.small) }
+            }
+        }
+        for (n in v.notices) Notice(n, Ink.dim, Icons.open)
+        Card(Modifier.clickable { details = !details }) {
+            Row {
+                Text(tr("Details", "详情"), style = Type.body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                Text(if (details) tr("Hide", "隐藏") else tr("Show", "显示"), style = Type.small.copy(color = Ink.lamp))
+            }
+            if (details) {
+                for (d in v.details) {
+                    Text(d.label, style = Type.small)
+                    Text(d.value, style = Type.mono.copy(fontSize = 13.sp, lineHeight = 19.sp))
+                }
+                Text(tr("Account", "账户"), style = Type.small)
+                Address(v.fromAddress, style = Type.mono.copy(fontSize = 13.sp))
             }
         }
     }

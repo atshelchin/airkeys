@@ -27,6 +27,7 @@
 		"vectors": "cd ../../core && cargo run -q --release -p airkeys-wallet --example vectors > ../app-web/airkeys.app/src/lib/vectors.json"
 	},
 	"dependencies": {
+		"@noble/curves": "2.4.0",
 		"@noble/hashes": "2.4.0",
 		"@scure/base": "2.4.0",
 		"lumen-code": "github:atshelchin/lumen-code#4bc5f2bb1555cd40a10fb7da4ea9c8db018849c8",

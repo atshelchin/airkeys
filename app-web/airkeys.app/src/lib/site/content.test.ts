@@ -32,6 +32,48 @@ describe('the landing page', () => {
 	});
 });
 
+// Each protection the landing page names, and the tests of the core that keep it true: a
+// regression test for each (docs/DESIGN.md, "The protections airkeys.app names").
+const PROTECTIONS: Record<string, [string, string][]> = {
+	'Enforced air gap': [['core/app/tests/flows.rs', 'protection_enforced_air_gap']],
+	'Nothing stored': [['core/app/tests/flows.rs', 'protection_nothing_stored']],
+	'Clear signing': [['core/app/tests/flows.rs', 'protection_clear_signing']],
+	'Transactions built by the phone': [
+		['core/app/tests/flows.rs', 'protection_transactions_built_by_the_phone'],
+		['core/wallet/src/protections.rs', 'transactions_are_built_by_the_phone'],
+		['core/wallet/src/protections.rs', 'nothing_is_signed_as_given'],
+		// blind signing, apart: its own screen, saying so
+		['core/app/tests/flows.rs', 'evm_sign_a_safe_transaction']
+	],
+	'Readable codes': [
+		['core/app/tests/flows.rs', 'protection_readable_codes'],
+		['core/wallet/src/protections.rs', 'an_accounts_code_carries_no_key_public_or_private'],
+		['core/wallet/src/protections.rs', 'a_signed_reply_carries_no_private_key'],
+		['core/wallet/src/protections.rs', 'an_evm_signed_reply_carries_no_private_key']
+	],
+	'Private screens': [['core/app/tests/flows.rs', 'protection_private_screens']]
+};
+
+describe('the protections', () => {
+	it('each have a test of the core', async () => {
+		const { readFileSync } = await import('node:fs');
+		expect(en.features.items.map((i) => i.title).sort()).toEqual(Object.keys(PROTECTIONS).sort());
+		for (const [title, tests] of Object.entries(PROTECTIONS))
+			for (const [file, test] of tests)
+				expect(readFileSync(`../../${file}`, 'utf8'), `${title}: ${test}`).toMatch(
+					new RegExp(`fn ${test}\\(`)
+				);
+	});
+
+	it('say that blind signing is apart, and where to read it', () => {
+		for (const c of [en, zh]) {
+			const built = c.features.items[3];
+			expect(built.text).toContain('Elume');
+			expect(built.text).toContain('Safe');
+		}
+	});
+});
+
 describe('the terms and the privacy policy', () => {
 	it('say the same things in English and Chinese', async () => {
 		const legal = await import('./legal');
