@@ -163,6 +163,7 @@
 					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icons[i]} /></svg>
 					<h3>{item.title}</h3>
 					<p>{item.text}</p>
+					{#if item.passkey}<a class="more" href="passkey/">{item.passkey} →</a>{/if}
 				</li>
 			{/each}
 		</ul>
@@ -312,7 +313,10 @@
 			{#each c.faq.items as item (item.q)}
 				<details>
 					<summary>{item.q}</summary>
-					<p>{item.a}</p>
+					<p>
+						{item.a}
+						{#if item.passkey}<a class="more" href="passkey/">{item.passkey} →</a>{/if}
+					</p>
 				</details>
 			{/each}
 		</div>
@@ -337,6 +341,7 @@
 		<p>{c.footer.license} {c.footer.warning}</p>
 		<p>
 			<a href={repoFile('docs/PROTOCOL.md')} rel="external">{c.footer.protocol}</a>
+			· <a href="passkey/">{c.footer.passkey}</a>
 			· <a href={securityReport} rel="external">{c.footer.security}</a>
 			· <a href="terms/">{c.footer.terms}</a>
 			· <a href="privacy/">{c.footer.privacy}</a>
@@ -875,6 +880,10 @@
 		align-content: start;
 		gap: 10px;
 	}
+	.features .more {
+		justify-self: start;
+		margin-top: -4px;
+	}
 	.features p {
 		color: var(--dim);
 		font-size: 16px;
@@ -906,6 +915,9 @@
 			column-gap: 14px;
 			align-items: start;
 			padding: 14px 16px;
+		}
+		.features li .more {
+			grid-column: 2;
 		}
 		.features li .icon {
 			grid-row: span 2;

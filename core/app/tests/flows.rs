@@ -786,8 +786,8 @@ fn refuses_a_request_for_another_wallet() {
 
 // ---------------------------------------------------------------- passkeys (PROTOCOL §9)
 
-/// The SignThis vectors (see `core/wallet/src/passkey_vectors.rs`): three exchanges with the
-/// signing page, every byte of each.
+/// The passkey test vectors (PROTOCOL §9, see `core/wallet/src/passkey_vectors.rs`): whole
+/// exchanges with a SignThis signing page, every byte of each.
 fn exchange(name: &str) -> serde_json::Value {
     let all: serde_json::Value =
         serde_json::from_str(include_str!("../../wallet/tests/data/signthis-airkeys-vectors.json")).unwrap();
@@ -877,7 +877,7 @@ fn passkey_sign_in_types_the_nickname() {
 }
 
 /// The field folds A–Z and nothing else; anything else stays on screen and is refused, never
-/// stripped or mapped (the SignThis vectors' folding examples and rejected texts).
+/// stripped or mapped (the passkey vectors' folding examples and rejected texts).
 #[test]
 fn a_nickname_field_folds_capitals_and_refuses_the_rest() {
     let all: serde_json::Value =

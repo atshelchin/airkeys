@@ -34,6 +34,10 @@ message changes.
 - When a code is in view but reads badly, the scan screen says what helps: move closer or turn
   the phone on its side when its squares are too small, a slower speed when the camera misses
   too many of its frames.
+- airkeys.app/passkey (and /zh/passkey): passkey mode for people, in a minute: one signing
+  drawn, the nickname and its mark, and what to know before using it. The landing page links to
+  it under Protections, in the FAQ and in the footer; a test keeps its words the phone's and
+  its marks the test vectors'.
 
 ### Changed
 
@@ -45,6 +49,12 @@ message changes.
 - The phone reads camera frames where the camera keeps them, without copying them (it copied
   every frame three times). Lumen Code (Rust) moves to its 1.0 commit, whose scanner reads
   camera frames about four times faster; the codes are unchanged.
+- PROTOCOL §9 is the complete description of passkey mode, for either side: the key, both
+  messages and their limits, exact bytes (`clientDataJSON`, `authenticatorData`, the COSE key,
+  the signature), what the phone may assume about a SignThis page, how it differs from a browser
+  passkey, and what to know before using one. It replaces SignThis's `AIRKEYS.md`. The passkey
+  test vectors (`core/wallet/tests/data/signthis-airkeys-vectors.json`) are Airkeys' own;
+  SignThis copies them. No vector value changed.
 - The welcome screen says that Airkeys signs a transfer only after showing every recipient,
   amount and fee (it no longer says it signs transfers only), and the request scanner names
   SignThis pages too.

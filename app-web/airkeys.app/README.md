@@ -7,13 +7,15 @@ as a browser extension.
 
 ```
 src/routes/+page.svelte     the landing page, in English (/) and Chinese (/zh/)
+src/routes/passkey/         the passkey page (/passkey/, /zh/passkey/): the phone as a security key
 src/routes/app/             the wallet (/app/)
 src/routes/+error.svelte    a page that is not there
 src/extension/              the same wallet as the extension's page (hash routing)
 src/lib/
   site/                     the landing page: content.ts (every word, both languages; a test keeps
                             them in step), site.ts (URL, repository, the store price, the contact
-                            address), Landing, Head; legal.ts and LegalPage (/terms/, /privacy/)
+                            address), Landing, Head; legal.ts and LegalPage (/terms/, /privacy/);
+                            passkey.ts and PasskeyPage (/passkey/)
   app/                      the wallet: App (header, views), Wallet, AccountPage, Send, Connect,
                             Settings, Exposure (the key hidden/exposed badge)
   ui/                       small pieces: Address, Badge, Mark, Qr, Json

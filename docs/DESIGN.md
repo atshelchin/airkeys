@@ -354,7 +354,7 @@ the gas estimate) so the last transfer of a bunker sweep is not refused for lack
 | Claim | How |
 |---|---|
 | BIP-39 and BIP-32 (hardened) | Official vectors (`core/wallet/src/keys.rs`) |
-| Passkeys: SLIP-10 `nist256p1`, ES256 | SLIP-0010's hardened steps (both vectors, the seed retry and the derivation retry) and RFC 6979 §A.2.5 (`core/wallet/src/passkey.rs`); every value of SignThis's test vectors byte for byte — four nicknames' paths, keys, SPKI and COSE keys, and three whole exchanges with the signing page (`core/wallet/src/passkey_vectors.rs`); the phone's flows (`passkey_*` in `core/app/tests/flows.rs`) |
+| Passkeys: SLIP-10 `nist256p1`, ES256 | SLIP-0010's hardened steps (both vectors, the seed retry and the derivation retry) and RFC 6979 §A.2.5 (`core/wallet/src/passkey.rs`); every value of the passkey test vectors (PROTOCOL §9, `core/wallet/tests/data/signthis-airkeys-vectors.json`, which SignThis copies) byte for byte — six nicknames' paths, keys, SPKI and COSE keys, nineteen texts that are not nicknames, and four whole exchanges with the signing page (`core/wallet/src/passkey_vectors.rs`); the phone's flows (`passkey_*` in `core/app/tests/flows.rs`) |
 | Addresses on the Airkeys paths | Foundry `cast`, @scure/bip32, Bitcoin Core descriptors (`core/wallet/tests/derivation.rs`, `core/e2e/recovery.mjs`) |
 | EVM signing | EIP-155 example byte for byte; a mainnet fork executes USDC, USDT (non-standard), ETH, EIP-1559 and legacy transactions (`e2e/evm.mjs`) |
 | Bitcoin signing | Bitcoin Core 31.1 regtest accepts and mines a 3-input spend to P2TR, P2PKH, P2SH and change (`e2e/bitcoin.mjs`) |
@@ -391,6 +391,10 @@ Passkey mode is outside "Clear signing" and "Transfers only": a passkey signs a 
 cannot read, with a P-256 key no account uses (see [Passkeys](#passkeys-for-a-signthis-page)).
 Its flows keep the air gap (`a_passkey_request_waits_for_the_phone_to_be_offline`), and a
 passkey reply carries no private key and nothing of an account (`a_passkey_reply_carries_no_secret`).
+What the passkey page ([airkeys.app/passkey](https://airkeys.app/passkey/)) says the phone does
+is kept to tests the same way: `src/lib/site/passkey.test.ts` names, for each claim, the core
+test that checks it, quotes the phone's passkey screen from the core letter for letter, and takes
+its marks from the test vectors.
 
 Not checked by these: whether a keyboard honours Android's request not to learn; memory after the wallet is closed (the core wipes its copies of the
 phrase, but nothing reads the process's memory to prove it).
@@ -407,8 +411,9 @@ phrase, but nothing reads the process's memory to prove it).
   account's inscriptions or runes would be spent as plain coins.
 - The layer-2 fee reserve comes from live chain data but has not executed a sweep on a real
   layer-2 chain (a local fork charges no layer-1 fees).
-- Passkey mode was checked against SignThis's test vectors, and once end to end with its
-  development signing page and requester in headless Chrome (the page's code read from its
+- Passkey mode was checked against its test vectors (made with SignThis's simulator and signing
+  page), and once end to end with SignThis's development signing page and requester in
+  headless Chrome (the page's code read from its
   canvas, the reply filmed into its fake webcam, every signature verified by the requester) by
   a one-off script that is not in this repository; on the Android emulator with the message
   handed over by the debug hook. Not yet with a phone's camera.

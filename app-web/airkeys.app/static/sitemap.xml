@@ -11,6 +11,16 @@
 		<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://airkeys.app/zh/" />
 	</url>
 	<url>
+		<loc>https://airkeys.app/passkey/</loc>
+		<xhtml:link rel="alternate" hreflang="en" href="https://airkeys.app/passkey/" />
+		<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://airkeys.app/zh/passkey/" />
+	</url>
+	<url>
+		<loc>https://airkeys.app/zh/passkey/</loc>
+		<xhtml:link rel="alternate" hreflang="en" href="https://airkeys.app/passkey/" />
+		<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://airkeys.app/zh/passkey/" />
+	</url>
+	<url>
 		<loc>https://airkeys.app/terms/</loc>
 		<xhtml:link rel="alternate" hreflang="en" href="https://airkeys.app/terms/" />
 		<xhtml:link rel="alternate" hreflang="zh-Hans" href="https://airkeys.app/zh/terms/" />
