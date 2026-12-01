@@ -224,15 +224,30 @@ pub fn cose_key(point: &[u8; 65]) -> Vec<u8> {
     out
 }
 
-/// `authenticatorData`: SHA-256(rpId) ‖ flags ‖ a zero counter. `get`: flags 05 (user present
-/// and verified). `create`: 45, then the attested credential: a zero AAGUID, the id's length,
-/// the id and the COSE key.
+/// Airkeys' AAGUID, `64f0777a-f0b6-4091-890c-dfa2058e27b6`: the same on every phone and for every
+/// passkey. A name, not a proof: the attestation is self attestation (PROTOCOL §9.3).
+pub const AAGUID: [u8; 16] =
+    [0x64, 0xf0, 0x77, 0x7a, 0xf0, 0xb6, 0x40, 0x91, 0x89, 0x0c, 0xdf, 0xa2, 0x05, 0x8e, 0x27, 0xb6];
+
+/// WebAuthn's flags (Level 3 §6.1): user present, user verified, backup eligible, backed up,
+/// attested credential data.
+const UP: u8 = 0x01;
+const UV: u8 = 0x04;
+const BE: u8 = 0x08;
+const BS: u8 = 0x10;
+const AT: u8 = 0x40;
+
+/// `authenticatorData`: SHA-256(rpId) ‖ flags ‖ a zero counter. `get`: flags 1d (user present
+/// and verified, backup eligible and backed up: the phrase gives the passkey on any phone, and
+/// the phone keeps none of it). `create`: 5d, then the attested credential: Airkeys' AAGUID, the
+/// id's length, the id and the COSE key.
 pub fn authenticator_data(rp_id: &str, created: Option<(&[u8], &[u8])>) -> Vec<u8> {
+    let flags = UP | UV | BE | BS;
     let mut out = sha256(rp_id.as_bytes()).to_vec();
-    out.push(if created.is_some() { 0x45 } else { 0x05 });
+    out.push(if created.is_some() { flags | AT } else { flags });
     out.extend_from_slice(&[0; 4]);
     if let Some((id, cose)) = created {
-        out.extend_from_slice(&[0; 16]);
+        out.extend_from_slice(&AAGUID);
         out.extend_from_slice(&(id.len() as u16).to_be_bytes());
         out.extend_from_slice(id);
         out.extend_from_slice(cose);
@@ -620,6 +635,32 @@ mod tests {
         other[1] = 8;
         assert!(Passkey::of_credential_id(&other).is_none(), "an algorithm this version lacks");
         assert!(Passkey::of_credential_id(&other[..17]).is_none());
+    }
+
+    /// PROTOCOL §9.3: the flags of WebAuthn Level 3 §6.1, the AAGUID and the lengths.
+    #[test]
+    fn authenticator_data_says_backed_up() {
+        let id = Passkey::of_nickname("alice").unwrap().credential_id();
+        let cose = [0u8; 77];
+        let get = authenticator_data("example.com", None);
+        let create = authenticator_data("example.com", Some((&id, &cose)));
+        assert_eq!((get.len(), create.len()), (37, 150));
+        assert_eq!((get[32], create[32]), (0x1d, 0x5d));
+        for flags in [get[32], create[32]] {
+            // UP (bit 0), UV (bit 2), BE (bit 3), BS (bit 4); RFU bits 1 and 5, and ED (bit 7), clear
+            assert_eq!(flags & 0b1011_1111, 0b0001_1101);
+            assert!(flags & BS == 0 || flags & BE != 0, "BS without BE is not allowed");
+        }
+        assert_eq!(create[32] & AT, AT);
+        assert_eq!(get[32] & AT, 0);
+        let uuid = hex(&create[37..53]);
+        assert_eq!(
+            format!("{}-{}-{}-{}-{}", &uuid[..8], &uuid[8..12], &uuid[12..16], &uuid[16..20], &uuid[20..]),
+            "64f0777a-f0b6-4091-890c-dfa2058e27b6"
+        );
+        assert_eq!(create[..37], [&get[..32], &[0x5d, 0, 0, 0, 0][..]].concat()[..]);
+        assert_eq!(create[53..55], [0, 18]);
+        assert_eq!(create[55..73], id);
     }
 
     #[test]

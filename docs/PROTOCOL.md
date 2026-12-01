@@ -290,6 +290,11 @@ A new message type is not misunderstood: an older receiver refuses it as an unkn
 passkey messages of §9 and the messages of §10 were added to version 1 that way; every message
 of §4–§6 is read and answered as before.
 
+The flags and the AAGUID inside a passkey reply's `authenticatorData` (§9.3) changed within
+version 1 too: the message, its fields and their lengths are the same, and a SignThis page
+reads it as before. What changed is what the reply tells the relying party behind the page:
+that the passkey is backed up, and that Airkeys made it.
+
 ## 9 · Passkeys — SignThis page ↔ phone
 
 To a SignThis signing page, Airkeys is a **security key**, like a YubiKey. Only the wire is
@@ -391,8 +396,43 @@ an unknown field is refused. The file is `airkeys-passkey.json`.
 
 | Method | Flags | Then | Length |
 |---|---|---|---|
-| `get` | `05`: user present, user verified | nothing | 37 bytes |
-| `create` | `45`: also attested credential data | a zero AAGUID (16 bytes), `0012`, the credential id, the COSE key | 150 bytes |
+| `get` | `1d`: user present (`01`), user verified (`04`), backup eligible (`08`), backed up (`10`) | nothing | 37 bytes |
+| `create` | `5d`: the same, and attested credential data (`40`) | the AAGUID `64f0777af0b64091890cdfa2058e27b6` (16 bytes), `0012`, the credential id, the COSE key | 150 bytes |
+
+The flags are WebAuthn's (Level 3, §6.1): bit 0 UP, bit 2 UV, bit 3 BE, bit 4 BS, bit 6 AT. Every
+Airkeys passkey is backup eligible from its `create` on, and every reply says it is backed up;
+the phone never sets BS without BE, which WebAuthn forbids (§6.1.3).
+
+**What "backed up" means.** A passkey is computed from the recovery phrase, the passphrase and
+the nickname (§9.1), and the phone keeps none of them: the phrase is typed in or scanned each
+time the wallet opens, and is gone when it closes. The same phrase, passphrase and nickname give
+the same passkey on any phone, so losing the phone loses no passkey. That is what BE and BS
+say. It is Airkeys' own statement, and it holds only if the person has kept the phrase, and the
+passphrase if there is one, somewhere safe: Airkeys cannot know that, and nothing in this
+protocol can prove it to a relying party. (WebAuthn asks an authenticator not to set BS when it
+is unsure of the backup; for Airkeys the phrase *is* the passkey's only copy, and the phone is
+never one.) A relying party that needs to know whether a person can recover their passkey must
+ask the person, not the flags.
+
+**The AAGUID** `64f0777a-f0b6-4091-890c-dfa2058e27b6` names Airkeys: the same on every phone and
+for every passkey, as WebAuthn asks of one kind of authenticator (§6). It is a name, not a
+proof. The attestation is self attestation (below): it proves the key, not the device, so
+anything can send this AAGUID. A relying party may use it to show "Airkeys" beside a passkey,
+never to trust one.
+
+**Passkeys made before these flags.** Airkeys keeps no record of a passkey: its credential id is
+computed from the nickname, so no phone can tell when, or by which version, a passkey was
+registered. Passkey mode is in no release yet; development builds before this rule answered
+`45` and `05` with a zero AAGUID. From this rule on every reply carries the flags above, also for
+a passkey registered with the old ones, whose BE therefore changes, which WebAuthn says an
+authenticator must not do. A relying party that stored BE at registration may refuse such a
+passkey (WebAuthn §7.2: "If credentialRecord.backupEligible is not set, verify that currentBe is
+not set"); it needs the passkey registered again (the same nickname gives the same credential
+id, so it removes its old record first, or the person picks another nickname). A relying party
+that does not compare BE, which WebAuthn leaves to it, sees no difference but the flags.
+Telling old registrations from new ones would take a record of them, or a second credential id
+for the same nickname, and a `get` that names no credential id would still not know which to
+answer; Airkeys keeps one passkey per nickname and no record.
 
 The COSE key is `{1: 2, 3: -7, -1: 1, -2: x, -3: y}` (EC2, ES256, P-256), 77 bytes:
 `a5010203262001215820 ‖ x ‖ 225820 ‖ y`, with `x` and `y` 32 bytes each. The SubjectPublicKeyInfo
@@ -474,6 +514,8 @@ signature.
 | Found without a credential id | The device lists what it keeps | The person types the nickname |
 | The rpId | Checked by the browser against the page's origin | Stated by the page, shown by the phone |
 | Attestation | The authenticator maker's | Self attestation: proves the key, not the device |
+| AAGUID | The maker's, or zero | Airkeys' own, `64f0777a-…`: a name, not a proof |
+| Backed up (BE, BS) | A synced passkey: yes. A security key: no | Yes: the phrase is its copy, if the person kept it (§9.3) |
 | User handle | Returned | None |
 | Signature counter | May count | Always 0 |
 | Algorithms | The platform's | ES256 in version 1 |

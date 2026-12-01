@@ -58,6 +58,16 @@ message changes.
 
 ### Changed
 
+- A passkey says that it is backed up, in the standard WebAuthn way, and names Airkeys: its
+  `authenticatorData` flags are `5d` for `create` and `1d` for `get` (backup eligible and backed
+  up, added to user present and verified; they were `45` and `05`), and `create` carries
+  Airkeys' AAGUID, `64f0777a-f0b6-4091-890c-dfa2058e27b6`, where it carried zeros (PROTOCOL
+  §9.3). The same phrase and nickname give the same passkey on any phone, so a wallet or site
+  that reads the flags no longer takes it for a device-bound security key. "Backed up" is
+  Airkeys' own statement, true only if the phrase is kept; the AAGUID is a name, not a proof.
+  Lengths and messages are unchanged. A passkey registered with an earlier development build is
+  reported with the new flags too; a relying party that compares backup eligibility with what it
+  stored must have it registered again. The passkey test vectors' reply bytes are recomputed.
 - The web app shows a request's code in the whole window, under one line of text and above one
   row of speeds and buttons, instead of a square of up to 820 px; the phone's speeds share the
   row with Done. Codes use 16 % parity at every speed (the phone used 22 %), and the phone's
