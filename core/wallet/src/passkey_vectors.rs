@@ -4,8 +4,11 @@
 //!
 //! `tests/data/signthis-airkeys-vectors.json` is their home: other implementations, SignThis
 //! among them, copy it from here. It was first made by SignThis's simulator and signing page in
-//! Chrome and recomputed by an independent implementation (its `confirmedBy`); apart from its
-//! `about` note it is SignThis's `vectors/airkeys/test-vectors.json` of commit f6699e8. Nothing
+//! Chrome and recomputed by an independent implementation (its `confirmedBy`); then it was
+//! SignThis's `vectors/airkeys/test-vectors.json` of commit f6699e8, apart from its `about` note.
+//! The backup flags and the AAGUID (PROTOCOL §9.3) changed the bytes of each reply since: they
+//! were recomputed with the simulator's own key and signing code, outside this crate, and checked
+//! again by the same independent implementation (its `about` and `confirmedBy` say how). Nothing
 //! here is taken from it but the expected values.
 
 use crate::hash::{hex, sha256, unhex};

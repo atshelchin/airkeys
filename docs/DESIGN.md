@@ -115,6 +115,9 @@ trust (its own DEPLOY.md says how to check one).
   every step hardened) and never stored, keeping "nothing stored". The credential id holds the
   path, so a request naming one needs nothing typed; otherwise the person types the nickname,
   twice to create one.
+- Because the phrase gives the same passkey on any phone, a passkey says it is backed up
+  (WebAuthn's BE and BS flags) and names Airkeys by its AAGUID. That is Airkeys' word, true only
+  if the phrase is kept, and the AAGUID proves nothing: the attestation is self attestation.
 - Its keys are P-256, on a branch of their own: none can sign a Bitcoin or EVM transaction, and
   none reveals anything about an account or another passkey. Creating a passkey gives the page
   its public key.
