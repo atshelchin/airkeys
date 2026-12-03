@@ -327,7 +327,7 @@
 
     "locate-character": ["locate-character@3.0.0", "", {}, "sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA=="],
 
-    "lumen-code": ["lumen-code@github:atshelchin/lumen-code#4bc5f2b", {}, "atshelchin-lumen-code-4bc5f2b", "sha512-pINHls5oAy0eiIJJm7ljqQWMcUo09GoUH0t0zmIvZ5htm5ugJwybqFrKf8lylfH2lOqmwnliwDmz7A3V81mK8g=="],
+    "lumen-code": ["lumen-code@github:atshelchin/lumen-code#4bc5f2b", {}, "atshelchin-lumen-code-4bc5f2b", "sha512-sViMy9+/d19PPkSk7sHSb5VbN3fzzbm7mvMtj4KYymgo8rik2kimn8wUNcfchlFU9yPsUfJBqlOrHne69Jr8gQ=="],
 
     "magic-string": ["magic-string@1.4.3", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.6.0" } }, "sha512-z12OxmaPGE0F4xlpGdjuAUckipLpQlTAuAmyGhNoD7ODpYUzvDfvtxUbjM/jwznyP178oju/KDdyi220wNJ0RQ=="],
 
