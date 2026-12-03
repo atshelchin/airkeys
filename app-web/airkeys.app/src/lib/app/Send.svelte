@@ -366,7 +366,9 @@
 			{#if prepared.left}<div class="notice info small">{prepared.left}</div>{/if}
 			<div class="row">
 				<button onclick={() => (step = 'form')}>{t.send.edit}</button>
-				<button class="primary grow" onclick={() => ((reading = false), (step = 'request'))}>{t.send.show}</button>
+				<button class="primary grow" onclick={() => ((reading = false), (step = 'request'))}
+					>{t.send.show}</button
+				>
 			</div>
 		</div>
 	{:else if step === 'request' && prepared}
@@ -398,7 +400,9 @@
 		<p class="dim">{t.send.replyLead}</p>
 		<CameraScan onmessage={replied} />
 		{#if problem}<div class="notice danger" role="alert">{problem}</div>{/if}
-		<div><button onclick={() => ((reading = false), (step = 'request'))}>{t.send.showAgain}</button></div>
+		<div>
+			<button onclick={() => ((reading = false), (step = 'request'))}>{t.send.showAgain}</button>
+		</div>
 	{:else if step === 'done'}
 		<div class="card stack">
 			{#if busy}

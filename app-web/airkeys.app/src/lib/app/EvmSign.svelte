@@ -192,8 +192,10 @@
 			{/if}
 			{#if !accounts.length}<div class="notice warn small">{t.sign.noAccount}</div>{/if}
 			{#if tooLarge}<div class="notice danger" role="alert">{t.protocol.tooLarge}</div>{/if}
-			<button class="primary" disabled={!request || tooLarge} onclick={() => ((reading = false), (step = 'request'))}
-				>{t.sign.show}</button
+			<button
+				class="primary"
+				disabled={!request || tooLarge}
+				onclick={() => ((reading = false), (step = 'request'))}>{t.sign.show}</button
 			>
 		</div>
 	{:else if step === 'request' && request && digest}
@@ -226,7 +228,9 @@
 		<CameraScan onmessage={replied} />
 		{#if problem}<div class="notice danger" role="alert">{problem}</div>{/if}
 		<div>
-			<button onclick={() => ((problem = ''), (reading = false), (step = 'request'))}>{t.send.showAgain}</button>
+			<button onclick={() => ((problem = ''), (reading = false), (step = 'request'))}
+				>{t.send.showAgain}</button
+			>
 		</div>
 	{:else if step === 'done' && digest}
 		<div class="card stack">
